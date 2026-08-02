@@ -16,3 +16,13 @@ export function formatAmountCents(amountCents: number): string {
 export function formatDate(isoDate: string): string {
   return dateFormatter.format(new Date(isoDate));
 }
+
+// PT-PT input convention: "." for thousands, "," for decimals (e.g. "1.234,56").
+export function parseAmountToCents(raw: string): number {
+  const cleaned = raw.trim().replace(/\./g, "").replace(",", ".");
+  const value = Number.parseFloat(cleaned);
+  if (Number.isNaN(value)) {
+    throw new Error("Valor inválido.");
+  }
+  return Math.round(value * 100);
+}

@@ -19,6 +19,12 @@ export default async function AppLayout({
               <Link href="/dashboard" className="hover:text-zinc-900">
                 Painel
               </Link>
+              <Link href="/contas" className="hover:text-zinc-900">
+                Contas
+              </Link>
+              <Link href="/transacoes" className="hover:text-zinc-900">
+                Transações
+              </Link>
               <Link href="/definicoes/membros" className="hover:text-zinc-900">
                 Membros
               </Link>
