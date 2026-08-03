@@ -210,3 +210,26 @@ export async function syncBankConnection(formData: FormData) {
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
 }
+
+// Removes the connection itself (pending or active) — its accounts are kept
+// (schema unlinks them via `on delete set null`), so past synced history
+// isn't lost, but automatic sync stops until the bank is reconnected. To
+// delete the account + its transactions entirely, use "Eliminar" on /contas.
+export async function deleteBankConnection(formData: FormData) {
+  const current = await requireHousehold();
+  const bankConnectionId = String(formData.get("bankConnectionId") ?? "");
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("bank_connections")
+    .delete()
+    .eq("id", bankConnectionId)
+    .eq("household_id", current.householdId);
+
+  if (error) {
+    throw new Error("Não foi possível remover a ligação bancária.");
+  }
+
+  revalidatePath("/definicoes/ligacoes-bancarias");
+  revalidatePath("/contas");
+}

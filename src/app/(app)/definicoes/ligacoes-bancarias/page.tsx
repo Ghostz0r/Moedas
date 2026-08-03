@@ -1,7 +1,7 @@
-import { Landmark, Link2 } from "lucide-react";
+import { Landmark, Link2, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { startBankConnection, syncBankConnection } from "@/lib/actions/bankConnections";
+import { startBankConnection, syncBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
 import { listAspsps } from "@/lib/enablebanking/client";
 import { formatDate } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -116,14 +116,33 @@ export default async function LigacoesBancariasPage({
                     <p className="text-xs text-muted-foreground">Sem contas associadas ainda.</p>
                   )}
 
-                  {conn.status === "active" && (
-                    <form action={syncBankConnection}>
+                  <div className="flex items-center gap-2">
+                    {conn.status === "active" && (
+                      <form action={syncBankConnection} className="flex-1">
+                        <input type="hidden" name="bankConnectionId" value={conn.id} />
+                        <Button type="submit" variant="outline" size="sm" className="w-full">
+                          Sincronizar agora
+                        </Button>
+                      </form>
+                    )}
+                    <form action={deleteBankConnection} className={conn.status === "active" ? "" : "flex-1"}>
                       <input type="hidden" name="bankConnectionId" value={conn.id} />
-                      <Button type="submit" variant="outline" size="sm" className="w-full">
-                        Sincronizar agora
+                      <Button
+                        type="submit"
+                        variant={conn.status === "active" ? "ghost" : "outline"}
+                        size={conn.status === "active" ? "icon-sm" : "sm"}
+                        className={
+                          conn.status === "active"
+                            ? "text-muted-foreground hover:text-destructive"
+                            : "w-full text-muted-foreground hover:text-destructive"
+                        }
+                        aria-label="Remover ligação"
+                        title="Remover ligação"
+                      >
+                        {conn.status === "active" ? <Trash2 className="size-4" strokeWidth={2} /> : "Remover"}
                       </Button>
                     </form>
-                  )}
+                  </div>
                 </CardContent>
               </Card>
             );

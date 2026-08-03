@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { login } from "./actions";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,18 @@ export default async function LoginPage({
           <p className="mt-6 text-xs text-muted-foreground">
             O acesso é apenas por convite. Se recebeu um convite por email, use
             a hiperligação nele para definir a sua palavra-passe.
+          </p>
+
+          <p className="mt-4 text-xs text-muted-foreground">
+            Ao continuar, aceita os{" "}
+            <Link href="/termos" className="underline underline-offset-2 hover:text-foreground">
+              Termos de Serviço
+            </Link>{" "}
+            e a{" "}
+            <Link href="/privacidade" className="underline underline-offset-2 hover:text-foreground">
+              Política de Privacidade
+            </Link>
+            .
           </p>
         </CardContent>
       </Card>
