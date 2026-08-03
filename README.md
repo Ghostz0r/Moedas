@@ -6,9 +6,16 @@ Aplicação de gestão financeira familiar (PT-PT). Next.js + Supabase, hospedad
 
 - **Frontend/backend:** Next.js 16 (App Router), TypeScript, Tailwind CSS
 - **Base de dados/auth:** Supabase (Postgres + Auth), acesso controlado por Row Level Security
-- **Sincronização bancária:** [Enable Banking](https://enablebanking.com) (Open Banking/PSD2), com CGD como banco inicial
+- **Sincronização bancária:** [Enable Banking](https://enablebanking.com) (Open Banking/PSD2). A app atual usa a aplicação **Sandbox** (só bancos de teste — CGD requer uma aplicação Production separada, a criar mais tarde)
 - **Deployment:** Docker, num VPS próprio (`vendora.pt`), atrás de Caddy (TLS automático)
 - **CI/CD:** GitHub Actions (deploy automático no push para `main`); migrações da base de dados aplicadas automaticamente pela integração GitHub↔Supabase
+
+## Funcionalidades
+
+- **Contas e transações**: manuais, criadas/editadas na app.
+- **Importação CSV**: mapeamento de colunas (data/descrição/valor), formato de data configurável, deteção de duplicados numa reimportação.
+- **Sincronização bancária (Enable Banking)**: liga uma conta via redirecionamento para o banco, sincroniza saldo/transações; a autorização dura até 90 dias, depois é preciso reautorizar.
+- **Painel**: saldo por conta, gastos por categoria no mês atual.
 
 ## Modelo de acesso
 
@@ -35,6 +42,8 @@ Ver `.env` (não commitado). Necessárias:
 | `SUPABASE_URL` / `SUPABASE_SECRET_KEY` | Cliente admin (apenas servidor — bypassa RLS) |
 | `NEXT_PUBLIC_SITE_URL` | Usado para construir os links de convite/callback |
 | `ENABLEBANKING_APPLICATION_ID` / `ENABLEBANKING_PRIVATE_KEY_PATH` | Integração de sincronização bancária |
+
+A chave privada do Enable Banking (`.pem`, descarregada uma única vez ao criar a aplicação no Control Panel) fica em `.secrets/` (nunca commitado — `.gitignore` exclui `*.pem` e `.secrets/`). No VPS, o `docker-compose.yml` monta essa pasta como volume só de leitura para o container conseguir ler o ficheiro.
 
 ### Criar o primeiro utilizador (proprietário)
 
