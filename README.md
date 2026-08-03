@@ -55,6 +55,31 @@ npm run bootstrap:owner -- "Família Sousa" owner@example.com
 
 Isto cria o agregado e envia um email de convite (via Supabase Auth) para definir a palavra-passe.
 
+### Configuração dos emails de convite/reset (Supabase Dashboard)
+
+Os links por omissão do Supabase Auth usam tokens em hash fragment (`#access_token=...`),
+que nunca chegam ao servidor — quebra a proteção de rotas em `proxy.ts`, que depende de
+sessão via cookie SSR. Por isso a app usa uma rota própria, `/auth/confirm`, que faz
+`verifyOtp({ token_hash })` no servidor. Isto exige três configurações no dashboard
+(**Authentication → URL Configuration** e **Authentication → Email Templates**), que não
+são geridas por código/migrações:
+
+1. **Site URL**: `https://vendora.pt`
+2. **Redirect URLs**: incluir `https://vendora.pt/*` (necessário para `inviteUserByEmail`
+   aceitar o `redirectTo` que `inviteMember` envia — confirmado a funcionar via
+   `auth.admin.generateLink`, que devolve o `redirect_to` pedido sem o descartar)
+3. **Email Templates → Invite user** e **Reset Password**: substituir o link do template
+   (por omissão usa `{{ .ConfirmationURL }}`) por um link direto a `/auth/confirm`:
+
+   ```
+   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next={{ .RedirectTo }}
+   ```
+
+   No template de **Reset Password**, o mesmo mas com `type=recovery` em vez de `type=invite`.
+
+Estas três definições não estavam confirmadas como guardadas à data deste commit — verificar
+manualmente no dashboard antes de confiar no fluxo de convite/reset em produção.
+
 ## Base de dados
 
 As migrações vivem em `supabase/migrations/`. São aplicadas automaticamente pela integração GitHub da Supabase ao fazer push para `main` — não é necessário correr nada manualmente em produção.
