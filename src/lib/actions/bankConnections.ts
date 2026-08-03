@@ -136,12 +136,15 @@ async function upsertAccountsAndTransactions(
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
     if (rows.length > 0) {
-      await supabase
+      const { error: txError } = await supabase
         .from("transactions")
         .upsert(rows, {
           onConflict: "account_id,external_transaction_id",
           ignoreDuplicates: true,
         });
+      if (txError) {
+        throw new Error(`Falha ao guardar transações sincronizadas: ${txError.message}`);
+      }
     }
   }
 }
