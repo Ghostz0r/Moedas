@@ -96,7 +96,7 @@ export default async function LigacoesBancariasPage({
                         )}
                       </div>
                     </div>
-                    <Badge variant={CONNECTION_STATUS_VARIANT[conn.status] ?? "warning"}>
+                    <Badge variant={CONNECTION_STATUS_VARIANT[conn.status] ?? "warning"} dot>
                       {CONNECTION_STATUS_LABELS[conn.status] ?? conn.status}
                     </Badge>
                   </div>

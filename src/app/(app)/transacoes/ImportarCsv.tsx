@@ -248,7 +248,7 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
           )}
           {status && (
-            <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</p>
+            <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{status}</p>
           )}
 
           <Button type="button" onClick={handleImport} disabled={isImporting || !accountId} className="self-start">

@@ -82,7 +82,7 @@ export function PayoffSimulator({ debts }: { debts: Debt[] }) {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Juros totais pagos</p>
-                <p className="text-lg font-semibold text-red-600">{formatAmountCents(plan.totalInterestCents)}</p>
+                <p className="text-lg font-semibold text-destructive">{formatAmountCents(plan.totalInterestCents)}</p>
               </div>
             </div>
 

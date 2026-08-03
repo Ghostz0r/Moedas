@@ -59,7 +59,7 @@ export function TrendLineChart({ data }: { data: MonthlyFlow[] }) {
   return (
     <ChartContainer config={trendConfig} className="aspect-auto h-64 w-full">
       <LineChart data={data} margin={{ left: 4, right: 4, top: 4, bottom: 0 }}>
-        <CartesianGrid vertical={false} />
+        <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--border)" />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
         <YAxis
           tickLine={false}
@@ -114,7 +114,7 @@ export function BalanceAreaChart({ data }: { data: BalancePoint[] }) {
             <stop offset="100%" stopColor={SEQUENTIAL[2]} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} />
+        <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--border)" />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
         <YAxis
           tickLine={false}
@@ -190,23 +190,24 @@ export function DistributionBar({ data }: { data: CategoryTotal[] }) {
 
   return (
     <div>
-      <div className="mb-3 flex h-3.5 overflow-hidden rounded-sm">
+      <div className="mb-4 flex h-2.5 gap-[2px]">
         {top.map((row, i) => (
           <div
             key={row.label}
+            className="h-full rounded-full"
             style={{ width: `${(row.value / total) * 100}%`, backgroundColor: SEQUENTIAL[SEQUENTIAL.length - 1 - i] }}
           />
         ))}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px]">
         {top.map((row, i) => (
           <span key={row.label} className="flex items-center gap-1.5">
             <span
-              className="inline-block size-2 rounded-full"
+              className="inline-block size-2 shrink-0 rounded-full"
               style={{ backgroundColor: SEQUENTIAL[SEQUENTIAL.length - 1 - i] }}
             />
             <span className="text-muted-foreground">
-              {row.label} — {formatAmountCents(row.value)}
+              {row.label} — <span className="font-numeric font-medium text-foreground">{formatAmountCents(row.value)}</span>
             </span>
           </span>
         ))}
@@ -281,7 +282,7 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
   return (
     <ChartContainer config={config} className="aspect-auto h-64 w-full">
       <BarChart data={data} margin={{ left: 4, right: 4, top: 4, bottom: 0 }}>
-        <CartesianGrid vertical={false} />
+        <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--border)" />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
         <YAxis
           tickLine={false}
@@ -323,11 +324,13 @@ export function HeroNetWorth({
 }) {
   const positive = (deltaPct ?? 0) >= 0;
   return (
-    <Card className="relative overflow-hidden py-6">
-      <CardContent className="relative z-10 flex flex-col gap-3">
-        <p className="text-sm font-medium text-muted-foreground">Património líquido</p>
+    <Card className="relative overflow-hidden py-7">
+      <CardContent className="relative z-10 flex flex-col gap-2.5">
+        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+          Património líquido
+        </p>
         <div className="flex flex-wrap items-baseline gap-3">
-          <span className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+          <span className="font-numeric text-[2.75rem] leading-none font-semibold tracking-tighter text-foreground sm:text-5xl">
             <AnimatedNumber value={value} format={formatAmountCents} />
           </span>
           {deltaPct !== null && Number.isFinite(deltaPct) && (
@@ -394,8 +397,8 @@ export function KpiTile({
   return (
     <Card size="sm">
       <CardContent>
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className={cn("mt-1 text-xl font-semibold", valueClass)}>{value}</p>
+        <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
+        <p className={cn("font-numeric mt-1.5 text-xl font-semibold tracking-tight", valueClass)}>{value}</p>
         {delta && <p className={cn("mt-1 text-xs", toneClass)}>{delta.text}</p>}
       </CardContent>
     </Card>

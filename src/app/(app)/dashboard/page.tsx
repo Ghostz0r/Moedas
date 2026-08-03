@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { CategoryIcon } from "@/lib/categoryIcons";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -306,9 +307,9 @@ export default async function DashboardPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Categoria</TableHead>
-                        <TableHead>Orçamento</TableHead>
-                        <TableHead>Gasto</TableHead>
-                        <TableHead>Restante</TableHead>
+                        <TableHead className="text-right">Orçamento</TableHead>
+                        <TableHead className="text-right">Gasto</TableHead>
+                        <TableHead className="text-right">Restante</TableHead>
                         <TableHead>Estado</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -321,23 +322,32 @@ export default async function DashboardPage() {
                         return (
                           <TableRow key={budget.id}>
                             <TableCell>
-                              <span className="flex items-center gap-2">
-                                <CategoryIcon name={category?.name} className="size-3.5 text-muted-foreground" />
+                              <span className="flex items-center gap-2.5">
+                                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                                  <CategoryIcon name={category?.name} className="size-3.5" />
+                                </span>
                                 {category?.name ?? "—"}
                               </span>
                             </TableCell>
-                            <TableCell>{formatAmountCents(budget.amount_planned_cents)}</TableCell>
-                            <TableCell>{formatAmountCents(spent)}</TableCell>
-                            <TableCell className={remaining < 0 ? "text-destructive" : ""}>
+                            <TableCell className="font-numeric text-right text-muted-foreground">
+                              {formatAmountCents(budget.amount_planned_cents)}
+                            </TableCell>
+                            <TableCell className="font-numeric text-right">{formatAmountCents(spent)}</TableCell>
+                            <TableCell
+                              className={cn(
+                                "font-numeric text-right font-medium",
+                                remaining < 0 ? "text-destructive" : "text-foreground",
+                              )}
+                            >
                               {formatAmountCents(remaining)}
                             </TableCell>
                             <TableCell>
                               {ratio >= 1 ? (
-                                <Badge variant="destructive">Excedido</Badge>
+                                <Badge variant="destructive" dot>Excedido</Badge>
                               ) : ratio >= 0.85 ? (
-                                <Badge variant="warning">Perto do limite</Badge>
+                                <Badge variant="warning" dot>Perto do limite</Badge>
                               ) : (
-                                <Badge variant="success">Dentro do previsto</Badge>
+                                <Badge variant="success" dot>Dentro do previsto</Badge>
                               )}
                             </TableCell>
                           </TableRow>
@@ -395,7 +405,7 @@ export default async function DashboardPage() {
                             <TableCell className="text-muted-foreground">{category?.name ?? "—"}</TableCell>
                             <TableCell className="text-muted-foreground">{account?.name}</TableCell>
                             <TableCell
-                              className={`text-right font-medium ${tx.amount_cents < 0 ? "text-foreground" : "text-success"}`}
+                              className={`font-numeric text-right font-medium ${tx.amount_cents < 0 ? "text-foreground" : "text-success"}`}
                             >
                               {tx.amount_cents < 0 ? "" : "+"}
                               {formatAmountCents(tx.amount_cents)}

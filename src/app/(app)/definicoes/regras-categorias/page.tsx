@@ -51,7 +51,7 @@ export default async function RegrasCategoriasPage({
       </div>
 
       {aplicadas !== undefined && (
-        <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
           {Number(aplicadas) > 0
             ? `${aplicadas} transação(ões) sem categoria foram categorizadas automaticamente.`
             : "Nenhuma transação sem categoria correspondeu às regras atuais."}

@@ -191,7 +191,7 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
+        "grid min-w-32 items-start gap-1.5 rounded-lg border border-border bg-popover px-3 py-2 text-[12.5px] shadow-[var(--elev-lg)]",
         className
       )}
     >
@@ -291,8 +291,8 @@ function ChartLegendContent({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5",
-        verticalAlign === "top" ? "pb-3" : "pt-3",
+        "flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[12.5px]",
+        verticalAlign === "top" ? "pb-3" : "pt-3.5",
         className
       )}
     >
@@ -306,20 +306,23 @@ function ChartLegendContent({
             <div
               key={index}
               className={cn(
-                "flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+                "flex items-center gap-1.5 text-muted-foreground [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
               )}
             >
               {itemConfig?.icon && !hideIcon ? (
                 <itemConfig.icon />
               ) : (
-                <div
-                  className="h-2 w-2 shrink-0 rounded-[2px]"
-                  style={{
-                    backgroundColor: item.color,
-                  }}
+                <span
+                  className="size-2 shrink-0 rounded-full ring-2"
+                  style={
+                    {
+                      backgroundColor: item.color,
+                      "--tw-ring-color": `color-mix(in srgb, ${item.color} 25%, transparent)`,
+                    } as React.CSSProperties
+                  }
                 />
               )}
-              {itemConfig?.label}
+              <span className="font-medium text-foreground/80">{itemConfig?.label}</span>
             </div>
           )
         })}

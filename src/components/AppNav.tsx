@@ -13,7 +13,7 @@ export function AppNavLinks({ links, className }: { links: NavLink[]; className?
   const pathname = usePathname();
 
   return (
-    <nav className={cn("flex items-center gap-0.5 text-sm", className)}>
+    <nav className={cn("flex items-center gap-1 text-[13.5px]", className)}>
       {links.map((link) => {
         const isActive = pathname === link.href || pathname?.startsWith(link.href + "/");
         return (
@@ -21,14 +21,13 @@ export function AppNavLinks({ links, className }: { links: NavLink[]; className?
             key={link.href}
             href={link.href}
             className={cn(
-              "relative rounded-lg px-3 py-1.5 font-medium transition-colors duration-150",
-              isActive ? "text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              "rounded-md px-3 py-[7px] font-medium transition-colors duration-150",
+              isActive
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             {link.label}
-            {isActive && (
-              <span className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-primary" />
-            )}
           </Link>
         );
       })}

@@ -148,7 +148,7 @@ export function SplitTransactionDialog({
             + Linha
           </Button>
 
-          <p className={`text-xs ${remaining === 0 ? "text-emerald-600" : "text-muted-foreground"}`}>
+          <p className={`text-xs ${remaining === 0 ? "text-success" : "text-muted-foreground"}`}>
             Restante: {formatAmountCents(remaining)}
           </p>
           {error && <p className="text-sm text-destructive">{error}</p>}

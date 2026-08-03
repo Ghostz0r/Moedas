@@ -113,7 +113,7 @@ export default async function DividasPage() {
                   <p className="text-sm font-medium text-foreground">{account.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {ACCOUNT_TYPE_LABELS[account.type as keyof typeof ACCOUNT_TYPE_LABELS]} ·{" "}
-                    <span className="text-red-600">{formatAmountCents(-account.balanceCents)}</span> em dívida
+                    <span className="text-destructive">{formatAmountCents(-account.balanceCents)}</span> em dívida
                   </p>
                 </div>
                 <form action={setDebtInfo} className="flex items-end gap-2">

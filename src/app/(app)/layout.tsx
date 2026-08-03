@@ -51,9 +51,9 @@ export default async function AppLayout({
     <div className="app-backdrop flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-border/70 bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_2px_8px_-2px_color-mix(in_srgb,var(--primary)_60%,transparent)]">
+          <div className="flex items-center gap-7">
+            <Link href="/dashboard" className="flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_8px_-2px_color-mix(in_srgb,var(--primary)_60%,transparent)]">
                 <Wallet className="size-4" strokeWidth={2.25} />
               </span>
               <span className="text-[15px] font-semibold tracking-tight text-foreground">Moedas</span>
@@ -78,13 +78,13 @@ export default async function AppLayout({
             </DropdownMenu>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative text-muted-foreground">
-                  <Bell className="size-4" />
+                  <Bell className="size-[18px]" strokeWidth={1.9} />
                   {alerts.length > 0 && (
-                    <span className="absolute top-1.5 right-1.5 flex size-2 rounded-full bg-destructive ring-2 ring-card" />
+                    <span className="absolute top-2 right-2 flex size-[7px] rounded-full bg-destructive ring-2 ring-card" />
                   )}
                 </Button>
               </DropdownMenuTrigger>
@@ -107,6 +107,8 @@ export default async function AppLayout({
 
             <ThemeToggle />
 
+            <span className="mx-1 hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
             {/* User menu — profile identity + sign out, the realistic
                 equivalent of an account switcher given this app's one
                 household per user model (no multi-household to switch
@@ -114,7 +116,7 @@ export default async function AppLayout({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-9 gap-2 px-1.5 pr-2.5">
-                  <span className="flex size-6.5 items-center justify-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary ring-1 ring-primary/15">
                     {initial}
                   </span>
                   <span className="hidden max-w-32 truncate text-sm text-muted-foreground md:inline">

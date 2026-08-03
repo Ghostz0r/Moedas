@@ -199,7 +199,7 @@ export default async function TransacoesPage({
               return (
                 <div
                   key={tx.id}
-                  className="group flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  className="group -mx-(--card-spacing) flex items-center justify-between gap-3 rounded-md px-(--card-spacing) py-3 transition-colors duration-150 ease-out first:-mt-1 last:-mb-1 hover:bg-muted/50"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
