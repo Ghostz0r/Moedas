@@ -53,6 +53,11 @@ async function enablebankingFetch<T>(path: string, init?: RequestInit): Promise<
 
   if (!response.ok) {
     const body = await response.text();
+    if (response.status === 429) {
+      throw new Error(
+        "O banco limitou o número de acessos permitidos hoje a esta conta. Tente sincronizar novamente mais tarde.",
+      );
+    }
     throw new Error(`Enable Banking API ${response.status}: ${body}`);
   }
 
@@ -140,12 +145,46 @@ export type EnablebankingTransaction = {
   remittance_information?: string[];
 };
 
+// Real accounts with enough history don't fit in one page — Enable Banking
+// paginates via `continuation_key`, which must be replayed alongside the
+// *same* `date_from` used on the first request (the API 422s otherwise:
+// "dateFrom in request is not the same as in continuationKey"). Capped at
+// MAX_PAGES as a sanity guard against a runaway loop, not because we expect
+// to hit it.
+const MAX_TRANSACTION_PAGES = 20;
+
 export async function getTransactions(
   accountUid: string,
   dateFrom: string,
 ): Promise<EnablebankingTransaction[]> {
-  const data = await enablebankingFetch<{ transactions: EnablebankingTransaction[] }>(
-    `/accounts/${accountUid}/transactions?date_from=${dateFrom}`,
-  );
-  return data.transactions;
+  const all: EnablebankingTransaction[] = [];
+  let continuationKey: string | undefined;
+
+  for (let page = 0; page < MAX_TRANSACTION_PAGES; page++) {
+    const params = new URLSearchParams({ date_from: dateFrom });
+    if (continuationKey) params.set("continuation_key", continuationKey);
+
+    let data: { transactions: EnablebankingTransaction[]; continuation_key?: string | null };
+    try {
+      data = await enablebankingFetch(`/accounts/${accountUid}/transactions?${params}`);
+    } catch (err) {
+      // A later page failing — most commonly the bank's own daily
+      // access-frequency limit (PSD2 ASPSPs routinely cap this) — shouldn't
+      // discard transactions already fetched from earlier pages. Only the
+      // very first page failing propagates, since that means the sync got
+      // nothing at all.
+      if (page === 0) throw err;
+      console.error(
+        `Enable Banking: stopped paginating account ${accountUid} after page ${page} (kept ${all.length} transactions):`,
+        err,
+      );
+      break;
+    }
+
+    all.push(...data.transactions);
+    if (!data.continuation_key) break;
+    continuationKey = data.continuation_key;
+  }
+
+  return all;
 }
