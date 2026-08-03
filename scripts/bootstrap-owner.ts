@@ -34,6 +34,8 @@ async function main() {
   const admin = createClient(supabaseUrl, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const anon = createClient(supabaseUrl, publishableKey);
 
   const { data: household, error: householdError } = await admin
     .from("households")
@@ -62,18 +64,30 @@ async function main() {
     process.exit(1);
   }
 
+  const redirectTo = `${siteUrl}/convite/${invite.token}`;
   const { error: emailError } = await admin.auth.admin.inviteUserByEmail(
     ownerEmail,
-    { redirectTo: `${siteUrl}/convite/${invite.token}` },
+    { redirectTo },
   );
 
   if (emailError) {
-    console.error("Failed to send invite email:", emailError.message);
-    process.exit(1);
+    // Most likely cause: an auth user with this email already exists in this
+    // Supabase project (inviteUserByEmail only works for brand-new users).
+    // The household/invite rows above are still valid — fall back to a
+    // password-reset email, which re-authenticates them and lands on the
+    // same accept-invite page to link them to the household.
+    console.warn(`inviteUserByEmail failed (${emailError.message}), trying password reset instead...`);
+    const { error: resetError } = await anon.auth.resetPasswordForEmail(ownerEmail, {
+      redirectTo,
+    });
+    if (resetError) {
+      console.error("Password reset fallback also failed:", resetError.message);
+      process.exit(1);
+    }
   }
 
   console.log(`Household "${householdName}" created.`);
-  console.log(`Invite sent to ${ownerEmail} — check your inbox to set a password.`);
+  console.log(`Email sent to ${ownerEmail} — check your inbox to set a password.`);
 }
 
 main();
