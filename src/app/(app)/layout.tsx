@@ -1,11 +1,15 @@
 import Link from "next/link";
+import { Bell } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { signOut } from "@/lib/actions/household";
+import { getAlerts } from "@/lib/alerts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -14,7 +18,15 @@ const NAV_LINKS = [
   { href: "/contas", label: "Contas" },
   { href: "/transacoes", label: "Transações" },
   { href: "/orcamentos", label: "Orçamentos" },
+  { href: "/objetivos", label: "Objetivos" },
+  { href: "/dividas", label: "Dívidas" },
 ];
+
+const ALERT_DOT_CLASS = {
+  critical: "bg-red-500",
+  warning: "bg-amber-500",
+  info: "bg-emerald-500",
+} as const;
 
 const SETTINGS_LINKS = [
   { href: "/definicoes/membros", label: "Membros" },
@@ -28,6 +40,8 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const current = await requireHousehold();
+  const supabase = await createClient();
+  const alerts = await getAlerts(supabase, current.householdId);
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/40">
@@ -58,6 +72,31 @@ export default async function AppLayout({
             </nav>
           </div>
           <div className="flex items-center gap-3">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative text-muted-foreground">
+                  <Bell className="size-4" />
+                  {alerts.length > 0 && (
+                    <span className="absolute top-1 right-1 flex size-2 rounded-full bg-red-500" />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuLabel>Alertas</DropdownMenuLabel>
+                {alerts.length ? (
+                  alerts.map((alert) => (
+                    <DropdownMenuItem key={alert.id} asChild>
+                      <Link href={alert.href} className="flex items-start gap-2">
+                        <span className={`mt-1 size-1.5 shrink-0 rounded-full ${ALERT_DOT_CLASS[alert.severity]}`} />
+                        <span className="text-sm">{alert.message}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  ))
+                ) : (
+                  <p className="px-2 py-1.5 text-sm text-muted-foreground">Sem alertas de momento.</p>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <span className="text-sm text-muted-foreground">{current.userEmail}</span>
             <form action={signOut}>
               <Button type="submit" variant="outline" size="sm">

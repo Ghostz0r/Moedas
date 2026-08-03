@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -59,37 +60,83 @@ export default async function OrcamentosPage({
   const supabase = await createClient();
   const month = resolveMonth(mes);
 
-  const [{ data: categories }, { data: budgets }, { data: monthExpenses }, { data: recentTx }] =
-    await Promise.all([
-      supabase
-        .from("categories")
-        .select("id, name")
-        .eq("household_id", current.householdId)
-        .eq("type", "expense")
-        .order("name"),
-      supabase
-        .from("budgets")
-        .select("id, category_id, amount_planned_cents")
-        .eq("household_id", current.householdId)
-        .eq("month", month.key),
-      supabase
-        .from("transactions")
-        .select("category_id, amount_cents")
-        .eq("household_id", current.householdId)
-        .lt("amount_cents", 0)
-        .gte("date", month.start)
-        .lt("date", month.end),
-      supabase
-        .from("transactions")
-        .select("date, amount_cents, description, categories(name)")
-        .eq("household_id", current.householdId)
-        .gte("date", lastNMonthKeys(6)[0] + "-01"),
-    ]);
+  const previousMonthKey = (() => {
+    const d = new Date(month.start);
+    d.setMonth(d.getMonth() - 1);
+    return d.toISOString().slice(0, 10);
+  })();
 
-  const spentByCategory = new Map<string, number>();
-  for (const tx of monthExpenses ?? []) {
-    if (!tx.category_id) continue;
-    spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? 0) + -tx.amount_cents);
+  const [
+    { data: categories },
+    { data: budgets },
+    { data: monthExpenses },
+    { data: recentTx },
+    { data: previousBudgets },
+    { data: previousExpenses },
+  ] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, name")
+      .eq("household_id", current.householdId)
+      .eq("type", "expense")
+      .order("name"),
+    supabase
+      .from("budgets")
+      .select("id, category_id, amount_planned_cents, rollover")
+      .eq("household_id", current.householdId)
+      .eq("month", month.key),
+    supabase
+      .from("transactions")
+      .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
+      .eq("household_id", current.householdId)
+      .lt("amount_cents", 0)
+      .gte("date", month.start)
+      .lt("date", month.end),
+    supabase
+      .from("transactions")
+      .select("date, amount_cents, description, categories(name)")
+      .eq("household_id", current.householdId)
+      .gte("date", lastNMonthKeys(6)[0] + "-01"),
+    supabase
+      .from("budgets")
+      .select("category_id, amount_planned_cents")
+      .eq("household_id", current.householdId)
+      .eq("month", previousMonthKey),
+    supabase
+      .from("transactions")
+      .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
+      .eq("household_id", current.householdId)
+      .lt("amount_cents", 0)
+      .gte("date", previousMonthKey)
+      .lt("date", month.start),
+  ]);
+
+  // Splits take priority over the transaction's own category_id — a split
+  // transaction's total counts toward each of its split categories instead.
+  function spendByCategory(rows: { category_id: string | null; amount_cents: number; transaction_splits?: { category_id: string; amount_cents: number }[] | null }[]) {
+    const totals = new Map<string, number>();
+    for (const tx of rows) {
+      if (tx.transaction_splits?.length) {
+        for (const split of tx.transaction_splits) {
+          totals.set(split.category_id, (totals.get(split.category_id) ?? 0) + -split.amount_cents);
+        }
+      } else if (tx.category_id) {
+        totals.set(tx.category_id, (totals.get(tx.category_id) ?? 0) + -tx.amount_cents);
+      }
+    }
+    return totals;
+  }
+
+  const spentByCategory = spendByCategory(monthExpenses ?? []);
+  const previousSpentByCategory = spendByCategory(previousExpenses ?? []);
+  const previousBudgetByCategory = new Map(previousBudgets?.map((b) => [b.category_id, b.amount_planned_cents]) ?? []);
+
+  // Rollover carries only positive leftover (underspend) forward — not a
+  // deficit, to avoid one bad month silently eating into every category.
+  function rolloverCarry(categoryId: string): number {
+    const plannedLastMonth = previousBudgetByCategory.get(categoryId) ?? 0;
+    const spentLastMonth = previousSpentByCategory.get(categoryId) ?? 0;
+    return Math.max(0, plannedLastMonth - spentLastMonth);
   }
 
   const budgetByCategory = new Map(budgets?.map((b) => [b.category_id, b]) ?? []);
@@ -149,14 +196,23 @@ export default async function OrcamentosPage({
                   {budgets.map((budget) => {
                     const category = categories?.find((c) => c.id === budget.category_id);
                     const spent = spentByCategory.get(budget.category_id) ?? 0;
-                    const ratio = budget.amount_planned_cents > 0 ? spent / budget.amount_planned_cents : 0;
+                    const carry = budget.rollover ? rolloverCarry(budget.category_id) : 0;
+                    const effectiveBudget = budget.amount_planned_cents + carry;
+                    const ratio = effectiveBudget > 0 ? spent / effectiveBudget : 0;
                     const barColor = ratio > 1 ? "bg-red-500" : ratio > 0.8 ? "bg-amber-500" : "bg-emerald-500";
                     return (
                       <TableRow key={budget.id}>
                         <TableCell className="font-medium text-foreground">
                           {category?.name ?? "—"}
                         </TableCell>
-                        <TableCell>{formatAmountCents(budget.amount_planned_cents)}</TableCell>
+                        <TableCell>
+                          {formatAmountCents(effectiveBudget)}
+                          {carry > 0 && (
+                            <span className="ml-1 text-xs text-emerald-600">
+                              (+{formatAmountCents(carry)} transportado)
+                            </span>
+                          )}
+                        </TableCell>
                         <TableCell className={ratio > 1 ? "text-red-600" : "text-foreground"}>
                           {formatAmountCents(spent)}
                         </TableCell>
@@ -228,6 +284,10 @@ export default async function OrcamentosPage({
                 <Label htmlFor="amount">Valor planeado</Label>
                 <Input id="amount" name="amount" required inputMode="decimal" placeholder="0,00" className="w-32" />
               </div>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <Checkbox name="rollover" />
+                Transportar saldo não gasto para o mês seguinte
+              </label>
               <Button type="submit" className="mt-1 self-start">
                 Guardar
               </Button>

@@ -1,8 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
+import { clearTransactionSplits } from "@/lib/actions/splits";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { ImportarCsv } from "./ImportarCsv";
+import { SplitTransactionDialog } from "./SplitTransactionDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +25,9 @@ export default async function TransacoesPage() {
     await Promise.all([
       supabase
         .from("transactions")
-        .select("id, date, amount_cents, description, accounts(name), categories(name)")
+        .select(
+          "id, date, amount_cents, description, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
+        )
         .eq("household_id", current.householdId)
         .order("date", { ascending: false })
         .limit(50),
@@ -54,6 +58,14 @@ export default async function TransacoesPage() {
             transactions.map((tx) => {
               const account = tx.accounts as unknown as { name: string } | null;
               const category = tx.categories as unknown as { name: string } | null;
+              const splits = tx.transaction_splits as unknown as
+                | { category_id: string; amount_cents: number; categories: { name: string } | null }[]
+                | null;
+              const isSplit = (splits?.length ?? 0) > 0;
+              const categoryLabel = isSplit
+                ? splits!.map((s) => s.categories?.name ?? "—").join(", ")
+                : category?.name;
+
               return (
                 <div
                   key={tx.id}
@@ -65,10 +77,10 @@ export default async function TransacoesPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {formatDate(tx.date)} · {account?.name}
-                      {category ? ` · ${category.name}` : ""}
+                      {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
                     <span
                       className={
                         tx.amount_cents < 0
@@ -78,6 +90,22 @@ export default async function TransacoesPage() {
                     >
                       {formatAmountCents(tx.amount_cents)}
                     </span>
+                    <SplitTransactionDialog
+                      transactionId={tx.id}
+                      amountCents={tx.amount_cents}
+                      categories={categories ?? []}
+                      existingSplits={
+                        splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
+                      }
+                    />
+                    {isSplit && (
+                      <form action={clearTransactionSplits}>
+                        <input type="hidden" name="transactionId" value={tx.id} />
+                        <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
+                          Remover divisão
+                        </Button>
+                      </form>
+                    )}
                     <form action={deleteTransaction}>
                       <input type="hidden" name="transactionId" value={tx.id} />
                       <Button

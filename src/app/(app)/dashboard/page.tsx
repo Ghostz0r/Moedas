@@ -31,17 +31,45 @@ export default async function DashboardPage() {
       .order("name"),
     supabase
       .from("transactions")
-      .select("account_id, amount_cents, date, categories(name)")
+      .select("account_id, amount_cents, date, categories(name), transaction_splits(amount_cents, categories(name))")
       .eq("household_id", current.householdId)
       .order("date"),
   ]);
 
+  // Transaction-level totals (balances, income/expense flow) always use the
+  // transaction's own amount — splitting only changes how a transaction's
+  // total is categorized, not how much money moved.
   const transactions: Tx[] = (rows ?? []).map((row) => ({
     account_id: row.account_id,
     amount_cents: row.amount_cents,
     date: row.date,
     categoryName: (row.categories as unknown as { name: string } | null)?.name ?? null,
   }));
+
+  // Category-level breakdowns instead expand split transactions into one row
+  // per split category, so a split grocery receipt shows up under each of
+  // its categories rather than only its (now-unused) default category.
+  const categoryRows: Tx[] = (rows ?? []).flatMap((row) => {
+    const splits = row.transaction_splits as unknown as
+      | { amount_cents: number; categories: { name: string } | null }[]
+      | null;
+    if (splits?.length) {
+      return splits.map((s) => ({
+        account_id: row.account_id,
+        amount_cents: s.amount_cents,
+        date: row.date,
+        categoryName: s.categories?.name ?? null,
+      }));
+    }
+    return [
+      {
+        account_id: row.account_id,
+        amount_cents: row.amount_cents,
+        date: row.date,
+        categoryName: (row.categories as unknown as { name: string } | null)?.name ?? null,
+      },
+    ];
+  });
 
   const months12 = lastNMonthKeys(12);
   const months6 = lastNMonthKeys(6);
@@ -75,9 +103,9 @@ export default async function DashboardPage() {
   }
 
   const balancePoints = balanceTrend(transactions, months12);
-  const monthExpenses = transactions.filter((tx) => tx.date.slice(0, 7) === currentMonthKey);
+  const monthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === currentMonthKey);
   const categorySpend = categoryTotals(monthExpenses);
-  const categoryTrend = categoryMonthlyTrend(transactions, months6);
+  const categoryTrend = categoryMonthlyTrend(categoryRows, months6);
 
   return (
     <div className="flex flex-col gap-8">

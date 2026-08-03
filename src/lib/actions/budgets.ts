@@ -10,6 +10,7 @@ export async function setBudget(formData: FormData) {
   const categoryId = String(formData.get("categoryId") ?? "");
   const month = String(formData.get("month") ?? "");
   const rawAmount = String(formData.get("amount") ?? "");
+  const rollover = formData.get("rollover") === "on";
 
   if (!categoryId || !month || !rawAmount) {
     throw new Error("Preencha categoria, mês e valor.");
@@ -32,6 +33,7 @@ export async function setBudget(formData: FormData) {
       category_id: categoryId,
       month,
       amount_planned_cents: amountCents,
+      rollover,
     },
     { onConflict: "household_id,category_id,month" },
   );
@@ -75,7 +77,7 @@ export async function copyPreviousMonthBudgets(formData: FormData) {
   const supabase = await createClient();
   const { data: previousBudgets } = await supabase
     .from("budgets")
-    .select("category_id, amount_planned_cents")
+    .select("category_id, amount_planned_cents, rollover")
     .eq("household_id", current.householdId)
     .eq("month", previousMonth);
 
@@ -85,6 +87,7 @@ export async function copyPreviousMonthBudgets(formData: FormData) {
       category_id: b.category_id,
       month,
       amount_planned_cents: b.amount_planned_cents,
+      rollover: b.rollover,
     }));
     await supabase.from("budgets").upsert(rows, { onConflict: "household_id,category_id,month" });
   }
