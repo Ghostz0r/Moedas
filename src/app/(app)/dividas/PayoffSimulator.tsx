@@ -78,7 +78,7 @@ export function PayoffSimulator({ debts }: { debts: Debt[] }) {
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-2">
               <div>
                 <p className="text-xs text-muted-foreground">Tempo até liquidar tudo</p>
-                <p className="text-lg font-semibold text-foreground capitalize">{durationLabel}</p>
+                <p className="text-lg font-semibold text-foreground">{durationLabel}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Juros totais pagos</p>
