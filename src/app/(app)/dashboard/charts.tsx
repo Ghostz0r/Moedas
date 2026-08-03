@@ -76,7 +76,9 @@ export function TrendLineChart({ data }: { data: MonthlyFlow[] }) {
           dataKey="income"
           type="monotone"
           stroke={SERIES.blue}
-          strokeWidth={2}
+          strokeWidth={2.25}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           dot={false}
           activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
         />
@@ -84,7 +86,9 @@ export function TrendLineChart({ data }: { data: MonthlyFlow[] }) {
           dataKey="expenses"
           type="monotone"
           stroke={SERIES.orange}
-          strokeWidth={2}
+          strokeWidth={2.25}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           dot={false}
           activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
         />
@@ -126,7 +130,9 @@ export function BalanceAreaChart({ data }: { data: BalancePoint[] }) {
           dataKey="value"
           type="monotone"
           stroke={SEQUENTIAL[2]}
-          strokeWidth={2}
+          strokeWidth={2.25}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           fill="url(#balanceFill)"
           activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
         />
@@ -159,6 +165,8 @@ export function ExpenseTrendChart({ data }: { data: MonthlyFlow[] }) {
           type="monotone"
           stroke={SEQUENTIAL[2]}
           strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
           fill="url(#expenseFill)"
           dot={{ r: 3.5, fill: SEQUENTIAL[2], strokeWidth: 0 }}
           activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
@@ -345,6 +353,8 @@ export function HeroNetWorth({
                 type="monotone"
                 stroke={SEQUENTIAL[2]}
                 strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="url(#heroFill)"
                 isAnimationActive
               />

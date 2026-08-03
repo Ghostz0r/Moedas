@@ -214,6 +214,28 @@
   animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Press "ripple" on solid CTAs — a quick radial flash on press that fades
+   out on release. Scoped to the solid `default` button variant only (a
+   filled surface reads it cleanly; ghost/outline buttons already get their
+   own hover/active treatment and would just look muddy with this on top). */
+[data-slot="button"][data-variant="default"] {
+  position: relative;
+  overflow: hidden;
+}
+[data-slot="button"][data-variant="default"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, color-mix(in srgb, white 55%, transparent) 0%, transparent 70%);
+  opacity: 0;
+  transition: opacity 450ms ease-out;
+  pointer-events: none;
+}
+[data-slot="button"][data-variant="default"]:active::after {
+  opacity: 1;
+  transition-duration: 60ms;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

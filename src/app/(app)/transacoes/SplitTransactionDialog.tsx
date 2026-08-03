@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { SplitSquareHorizontal } from "lucide-react";
 import { setTransactionSplits, type SplitInput } from "@/lib/actions/splits";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -95,8 +96,15 @@ export function SplitTransactionDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="text-muted-foreground">
-          {existingSplits.length ? "Editar divisão" : "Dividir"}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          aria-label={existingSplits.length ? "Editar divisão" : "Dividir transação"}
+          title={existingSplits.length ? "Editar divisão" : "Dividir transação"}
+        >
+          <SplitSquareHorizontal className="size-4" strokeWidth={2} />
         </Button>
       </DialogTrigger>
       <DialogContent>

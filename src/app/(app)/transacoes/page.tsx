@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Receipt, SplitSquareHorizontal } from "lucide-react";
+import { Receipt, SplitSquareHorizontal, Trash2, Undo2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
@@ -242,8 +242,15 @@ export default async function TransacoesPage({
                       {isSplit && (
                         <form action={clearTransactionSplits}>
                           <input type="hidden" name="transactionId" value={tx.id} />
-                          <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
-                            Remover divisão
+                          <Button
+                            type="submit"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground"
+                            aria-label="Remover divisão"
+                            title="Remover divisão"
+                          >
+                            <Undo2 className="size-4" strokeWidth={2} />
                           </Button>
                         </form>
                       )}
@@ -252,10 +259,12 @@ export default async function TransacoesPage({
                         <Button
                           type="submit"
                           variant="ghost"
-                          size="sm"
+                          size="icon-sm"
                           className="text-muted-foreground hover:text-destructive"
+                          aria-label="Eliminar transação"
+                          title="Eliminar transação"
                         >
-                          Eliminar
+                          <Trash2 className="size-4" strokeWidth={2} />
                         </Button>
                       </form>
                     </div>
