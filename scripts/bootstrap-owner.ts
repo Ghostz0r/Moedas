@@ -64,6 +64,9 @@ async function main() {
     process.exit(1);
   }
 
+  // This becomes {{ .RedirectTo }} in the Supabase email template, which wraps
+  // it into /auth/confirm?token_hash=...&type=...&next={{ .RedirectTo }} —
+  // see README for the exact template required.
   const redirectTo = `${siteUrl}/convite/${invite.token}`;
   const { error: emailError } = await admin.auth.admin.inviteUserByEmail(
     ownerEmail,

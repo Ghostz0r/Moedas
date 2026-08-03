@@ -37,7 +37,9 @@ export async function inviteMember(formData: FormData) {
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
+  // This becomes {{ .RedirectTo }} in the Supabase email template, which wraps
+  // it into /auth/confirm?token_hash=...&type=...&next={{ .RedirectTo }} —
+  // see README for the exact template required.
   const { error: inviteEmailError } = await admin.auth.admin.inviteUserByEmail(
     email,
     { redirectTo: `${siteUrl}/convite/${invite.token}` },
