@@ -9,6 +9,7 @@ import {
   categoryMonthlyTrend,
   categoryTotals,
   detectRecurring,
+  generateInsights,
   lastNMonthKeys,
   monthlyIncomeExpense,
   spendByCategoryId,
@@ -19,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { CategoryIcon } from "@/lib/categoryIcons";
 import {
   Table,
   TableBody,
@@ -32,9 +34,11 @@ import {
   CategoryStackedChart,
   DistributionBar,
   ExpenseTrendChart,
+  HeroNetWorth,
   KpiTile,
   TrendLineChart,
 } from "./charts";
+import { InsightsSection } from "./InsightsSection";
 
 export default async function DashboardPage() {
   const current = await requireHousehold();
@@ -70,7 +74,7 @@ export default async function DashboardPage() {
         .eq("month", monthStart),
       supabase
         .from("savings_goals")
-        .select("id, name, target_amount_cents, current_amount_cents")
+        .select("id, name, target_amount_cents, current_amount_cents, target_date")
         .eq("household_id", current.householdId)
         .order("created_at", { ascending: true })
         .limit(3),
@@ -162,7 +166,14 @@ export default async function DashboardPage() {
   const balancePoints = balanceTrend(transactions, months12);
   const monthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === currentMonthKey);
   const categorySpend = categoryTotals(monthExpenses);
+  const lastMonthKey = months12[months12.length - 2];
+  const lastMonthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === lastMonthKey);
+  const categorySpendLastMonth = categoryTotals(lastMonthExpenses);
   const categoryTrend = categoryMonthlyTrend(categoryRows, months6);
+
+  // Net worth month-over-month growth, for the hero card's badge.
+  const prevBalance = balancePoints[balancePoints.length - 2]?.value ?? 0;
+  const netWorthDeltaPct = prevBalance !== 0 ? ((totalBalance - prevBalance) / Math.abs(prevBalance)) * 100 : null;
 
   // Budget-vs-actual for the current month, split-aware.
   const spentByCategoryIdMap = spendByCategoryId(
@@ -186,14 +197,36 @@ export default async function DashboardPage() {
     description: row.description,
     categoryName: (row.categories as unknown as { name: string } | null)?.name ?? null,
   }));
-  const upcomingBills = detectRecurring(recurringTx, months6)
+  const allUpcomingBills = detectRecurring(recurringTx, months6)
     .map((r) => {
       const next = new Date(r.lastDate);
       next.setMonth(next.getMonth() + 1);
       return { ...r, nextDate: next.toISOString().slice(0, 10) };
     })
-    .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
-    .slice(0, 5);
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+  const upcomingBills = allUpcomingBills.slice(0, 5);
+  const in7Days = new Date(now);
+  in7Days.setDate(in7Days.getDate() + 7);
+  const in7DaysIso = in7Days.toISOString().slice(0, 10);
+  const nowIso = now.toISOString().slice(0, 10);
+  const billsDueWithin7Days = allUpcomingBills.filter(
+    (b) => b.nextDate >= nowIso && b.nextDate <= in7DaysIso,
+  ).length;
+
+  const insights = generateInsights({
+    categoryThisMonth: categorySpend,
+    categoryLastMonth: categorySpendLastMonth,
+    netThisMonth,
+    netLastMonth,
+    goals: (goals ?? []).map((g) => ({
+      name: g.name,
+      currentAmountCents: g.current_amount_cents,
+      targetAmountCents: g.target_amount_cents,
+      targetDate: g.target_date,
+    })),
+    recurring: allUpcomingBills,
+    billsDueWithin7Days,
+  });
 
   const dateKicker = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(now);
 
@@ -209,30 +242,34 @@ export default async function DashboardPage() {
         </Button>
       </div>
 
-      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <KpiTile label="Saldo total" value={formatAmountCents(totalBalance)} />
-        <KpiTile
-          label="Receitas (mês)"
-          value={formatAmountCents(thisFlow.income)}
-          delta={delta(thisFlow.income, lastFlow.income, true)}
-        />
-        <KpiTile
-          label="Despesas (mês)"
-          value={formatAmountCents(thisFlow.expenses)}
-          delta={delta(thisFlow.expenses, lastFlow.expenses, false)}
-        />
-        <KpiTile
-          label="Despesas vs. receitas"
-          value={Number.isFinite(expenseRatio) ? `${Math.round(expenseRatio)}%` : "—"}
-          delta={delta(expenseRatio, lastExpenseRatio, false)}
-          valueTone={!Number.isFinite(expenseRatio) || expenseRatio >= 100 ? "bad" : "neutral"}
-        />
-        <KpiTile
-          label="Taxa de poupança"
-          value={`${Math.round(savingsRate)}%`}
-          delta={delta(savingsRate, lastSavingsRate, true)}
-        />
+      <section className="flex flex-col gap-4">
+        <HeroNetWorth value={totalBalance} deltaPct={netWorthDeltaPct} data={balancePoints} />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <KpiTile
+            label="Receitas (mês)"
+            value={formatAmountCents(thisFlow.income)}
+            delta={delta(thisFlow.income, lastFlow.income, true)}
+          />
+          <KpiTile
+            label="Despesas (mês)"
+            value={formatAmountCents(thisFlow.expenses)}
+            delta={delta(thisFlow.expenses, lastFlow.expenses, false)}
+          />
+          <KpiTile
+            label="Despesas vs. receitas"
+            value={Number.isFinite(expenseRatio) ? `${Math.round(expenseRatio)}%` : "—"}
+            delta={delta(expenseRatio, lastExpenseRatio, false)}
+            valueTone={!Number.isFinite(expenseRatio) || expenseRatio >= 100 ? "bad" : "neutral"}
+          />
+          <KpiTile
+            label="Taxa de poupança"
+            value={`${Math.round(savingsRate)}%`}
+            delta={delta(savingsRate, lastSavingsRate, true)}
+          />
+        </div>
       </section>
+
+      <InsightsSection insights={insights} />
 
       <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Card>
@@ -283,19 +320,24 @@ export default async function DashboardPage() {
                         const ratio = budget.amount_planned_cents > 0 ? spent / budget.amount_planned_cents : 0;
                         return (
                           <TableRow key={budget.id}>
-                            <TableCell>{category?.name ?? "—"}</TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2">
+                                <CategoryIcon name={category?.name} className="size-3.5 text-muted-foreground" />
+                                {category?.name ?? "—"}
+                              </span>
+                            </TableCell>
                             <TableCell>{formatAmountCents(budget.amount_planned_cents)}</TableCell>
                             <TableCell>{formatAmountCents(spent)}</TableCell>
-                            <TableCell className={remaining < 0 ? "text-red-600" : ""}>
+                            <TableCell className={remaining < 0 ? "text-destructive" : ""}>
                               {formatAmountCents(remaining)}
                             </TableCell>
                             <TableCell>
                               {ratio >= 1 ? (
                                 <Badge variant="destructive">Excedido</Badge>
                               ) : ratio >= 0.85 ? (
-                                <Badge variant="secondary">Perto do limite</Badge>
+                                <Badge variant="warning">Perto do limite</Badge>
                               ) : (
-                                <Badge variant="outline">Dentro do previsto</Badge>
+                                <Badge variant="success">Dentro do previsto</Badge>
                               )}
                             </TableCell>
                           </TableRow>
@@ -342,12 +384,20 @@ export default async function DashboardPage() {
                         return (
                           <TableRow key={i}>
                             <TableCell>{formatDate(tx.date)}</TableCell>
-                            <TableCell>{tx.description || category?.name || "—"}</TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2">
+                                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                                  <CategoryIcon name={category?.name} className="size-3.5" />
+                                </span>
+                                {tx.description || category?.name || "—"}
+                              </span>
+                            </TableCell>
                             <TableCell className="text-muted-foreground">{category?.name ?? "—"}</TableCell>
                             <TableCell className="text-muted-foreground">{account?.name}</TableCell>
                             <TableCell
-                              className={`text-right ${tx.amount_cents < 0 ? "text-red-600" : "text-emerald-600"}`}
+                              className={`text-right font-medium ${tx.amount_cents < 0 ? "text-foreground" : "text-success"}`}
                             >
+                              {tx.amount_cents < 0 ? "" : "+"}
                               {formatAmountCents(tx.amount_cents)}
                             </TableCell>
                           </TableRow>

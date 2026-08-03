@@ -1,6 +1,8 @@
 // Pure data-shaping helpers for the dashboard. No I/O — takes the raw
 // transaction rows fetched by the page and buckets/aggregates them.
 
+import { formatAmountCents } from "./format";
+
 const PT_MONTHS = [
   "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
   "Jul", "Ago", "Set", "Out", "Nov", "Dez",
@@ -199,6 +201,7 @@ export type RecurringCandidate = {
   description: string;
   categoryName: string | null;
   averageAmountCents: number;
+  lastAmountCents: number;
   occurrences: number;
   lastDate: string;
 };
@@ -229,6 +232,7 @@ export function detectRecurring(
     months: Set<string>;
     lastDate: string;
     lastDescription: string;
+    lastAmountCents: number;
     categoryName: string | null;
   };
   const groups = new Map<string, Group>();
@@ -247,6 +251,7 @@ export function detectRecurring(
       months: new Set<string>(),
       lastDate: tx.date,
       lastDescription: desc,
+      lastAmountCents: -tx.amount_cents,
       categoryName: tx.categoryName,
     };
     group.amounts.push(-tx.amount_cents);
@@ -254,6 +259,7 @@ export function detectRecurring(
     if (tx.date >= group.lastDate) {
       group.lastDate = tx.date;
       group.lastDescription = desc;
+      group.lastAmountCents = -tx.amount_cents;
     }
     group.categoryName ??= tx.categoryName;
     groups.set(key, group);
@@ -268,10 +274,124 @@ export function detectRecurring(
       description: group.lastDescription,
       categoryName: group.categoryName,
       averageAmountCents: -avg,
+      lastAmountCents: group.lastAmountCents,
       occurrences: group.months.size,
       lastDate: group.lastDate,
     });
   }
 
   return candidates.sort((a, b) => a.averageAmountCents - b.averageAmountCents);
+}
+
+export type Insight = {
+  id: string;
+  tone: "positive" | "negative" | "neutral";
+  icon: "trend-down" | "trend-up" | "goal" | "subscription" | "bill" | "piggy-bank";
+  text: string;
+};
+
+export type Goal = {
+  name: string;
+  currentAmountCents: number;
+  targetAmountCents: number;
+  targetDate: string | null;
+};
+
+// Every insight here is derived straight from data already on the
+// dashboard (category totals, recurring detection, goals) — nothing new
+// is tracked to produce these, only surfaced.
+export function generateInsights(input: {
+  categoryThisMonth: CategoryTotal[];
+  categoryLastMonth: CategoryTotal[];
+  netThisMonth: number;
+  netLastMonth: number;
+  goals: Goal[];
+  recurring: RecurringCandidate[];
+  billsDueWithin7Days: number;
+}): Insight[] {
+  const insights: Insight[] = [];
+
+  if (input.billsDueWithin7Days > 0) {
+    insights.push({
+      id: "bills-due",
+      tone: "neutral",
+      icon: "bill",
+      text:
+        input.billsDueWithin7Days === 1
+          ? "Tem 1 conta a vencer esta semana."
+          : `Tem ${input.billsDueWithin7Days} contas a vencer esta semana.`,
+    });
+  }
+
+  // Subscription/recurring price increase — most recent charge notably
+  // above its own historical average.
+  const priceIncrease = input.recurring
+    .filter((r) => r.lastAmountCents > r.averageAmountCents * 1.1 + 100)
+    .sort((a, b) => b.lastAmountCents - b.averageAmountCents - (a.lastAmountCents - a.averageAmountCents))[0];
+  if (priceIncrease) {
+    insights.push({
+      id: "price-increase",
+      tone: "negative",
+      icon: "subscription",
+      text: `O valor de "${priceIncrease.description}" aumentou de ${formatAmountCents(priceIncrease.averageAmountCents)} para ${formatAmountCents(priceIncrease.lastAmountCents)}.`,
+    });
+  }
+
+  // Biggest category swing month-over-month, ignoring small categories
+  // (under €20 last month) so a €3→€6 blip doesn't read as "+100%".
+  const lastMonthByName = new Map(input.categoryLastMonth.map((c) => [c.label, c.value]));
+  let biggestSwing: { label: string; pct: number } | null = null;
+  for (const c of input.categoryThisMonth) {
+    const previous = lastMonthByName.get(c.label) ?? 0;
+    if (previous < 2000) continue;
+    const pct = ((c.value - previous) / previous) * 100;
+    if (!biggestSwing || Math.abs(pct) > Math.abs(biggestSwing.pct)) {
+      biggestSwing = { label: c.label, pct };
+    }
+  }
+  if (biggestSwing && Math.abs(biggestSwing.pct) >= 10) {
+    const down = biggestSwing.pct < 0;
+    insights.push({
+      id: "category-swing",
+      tone: down ? "positive" : "negative",
+      icon: down ? "trend-down" : "trend-up",
+      text: `Gastou ${Math.round(Math.abs(biggestSwing.pct))}% ${down ? "menos" : "mais"} em ${biggestSwing.label} este mês.`,
+    });
+  }
+
+  // Net savings improvement vs last month — only the good-news direction.
+  const savingsDelta = input.netThisMonth - input.netLastMonth;
+  if (savingsDelta > 1000 && input.netLastMonth !== 0) {
+    insights.push({
+      id: "savings-delta",
+      tone: "positive",
+      icon: "piggy-bank",
+      text: `Poupou mais ${formatAmountCents(savingsDelta)} do que no mês passado.`,
+    });
+  }
+
+  // Savings goal on (or ahead of) the pace its target date implies.
+  const today = new Date();
+  for (const goal of input.goals) {
+    if (!goal.targetDate || goal.targetAmountCents <= 0) continue;
+    if (goal.currentAmountCents >= goal.targetAmountCents) continue;
+    const target = new Date(goal.targetDate);
+    if (target <= today) continue;
+    const created = new Date(today.getFullYear(), today.getMonth() - 6, today.getDate()); // best-effort horizon
+    const totalSpan = target.getTime() - created.getTime();
+    const elapsed = today.getTime() - created.getTime();
+    const expectedRatio = totalSpan > 0 ? Math.min(1, Math.max(0, elapsed / totalSpan)) : 0;
+    const actualRatio = goal.currentAmountCents / goal.targetAmountCents;
+    if (actualRatio >= expectedRatio) {
+      insights.push({
+        id: "goal-on-track",
+        tone: "positive",
+        icon: "goal",
+        text: `Está no bom caminho para atingir o objetivo "${goal.name}".`,
+      });
+      break;
+    }
+  }
+
+  return insights.slice(0, 4);
 }

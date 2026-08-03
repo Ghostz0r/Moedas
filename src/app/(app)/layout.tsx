@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Bell, Menu } from "lucide-react";
+import { Bell, ChevronDown, Menu, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { signOut } from "@/lib/actions/household";
 import { getAlerts } from "@/lib/alerts";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppNavLinks, type NavLink } from "@/components/AppNav";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const NAV_LINKS = [
+const NAV_LINKS: NavLink[] = [
   { href: "/dashboard", label: "Painel" },
   { href: "/contas", label: "Contas" },
   { href: "/transacoes", label: "Transações" },
@@ -25,12 +26,12 @@ const NAV_LINKS = [
 ];
 
 const ALERT_DOT_CLASS = {
-  critical: "bg-red-500",
-  warning: "bg-amber-500",
-  info: "bg-emerald-500",
+  critical: "bg-destructive",
+  warning: "bg-warning",
+  info: "bg-success",
 } as const;
 
-const SETTINGS_LINKS = [
+const SETTINGS_LINKS: NavLink[] = [
   { href: "/definicoes/membros", label: "Membros" },
   { href: "/definicoes/ligacoes-bancarias", label: "Bancos" },
   { href: "/definicoes/regras-categorias", label: "Regras de categorização" },
@@ -44,45 +45,46 @@ export default async function AppLayout({
   const current = await requireHousehold();
   const supabase = await createClient();
   const alerts = await getAlerts(supabase, current.householdId);
+  const initial = current.userEmail.charAt(0).toUpperCase() || "?";
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-8">
-            <span className="text-lg font-semibold text-foreground">Moedas</span>
+    <div className="app-backdrop flex min-h-screen flex-col">
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-card/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Link href="/dashboard" className="flex items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_2px_8px_-2px_color-mix(in_srgb,var(--primary)_60%,transparent)]">
+                <Wallet className="size-4" strokeWidth={2.25} />
+              </span>
+              <span className="text-[15px] font-semibold tracking-tight text-foreground">Moedas</span>
+            </Link>
 
             {/* Desktop nav — hidden below lg, replaced by the hamburger menu. */}
-            <nav className="hidden items-center gap-1 text-sm lg:flex">
-              {NAV_LINKS.map((link) => (
-                <Button key={link.href} asChild variant="ghost" size="sm" className="text-muted-foreground">
-                  <Link href={link.href}>{link.label}</Link>
+            <AppNavLinks links={NAV_LINKS} className="hidden lg:flex" />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="hidden text-muted-foreground lg:inline-flex">
+                  Definições
+                  <ChevronDown className="size-3.5 opacity-60" />
                 </Button>
-              ))}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="text-muted-foreground">
-                    Definições
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {SETTINGS_LINKS.map((link) => (
-                    <DropdownMenuItem key={link.href} asChild>
-                      <Link href={link.href}>{link.label}</Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </nav>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {SETTINGS_LINKS.map((link) => (
+                  <DropdownMenuItem key={link.href} asChild>
+                    <Link href={link.href}>{link.label}</Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative text-muted-foreground">
                   <Bell className="size-4" />
                   {alerts.length > 0 && (
-                    <span className="absolute top-1 right-1 flex size-2 rounded-full bg-red-500" />
+                    <span className="absolute top-1.5 right-1.5 flex size-2 rounded-full bg-destructive ring-2 ring-card" />
                   )}
                 </Button>
               </DropdownMenuTrigger>
@@ -102,13 +104,44 @@ export default async function AppLayout({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+
             <ThemeToggle />
-            <span className="hidden text-sm text-muted-foreground md:inline">{current.userEmail}</span>
-            <form action={signOut}>
-              <Button type="submit" variant="outline" size="sm">
-                Sair
-              </Button>
-            </form>
+
+            {/* User menu — profile identity + sign out, the realistic
+                equivalent of an account switcher given this app's one
+                household per user model (no multi-household to switch
+                between yet). */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="h-9 gap-2 px-1.5 pr-2.5">
+                  <span className="flex size-6.5 items-center justify-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary">
+                    {initial}
+                  </span>
+                  <span className="hidden max-w-32 truncate text-sm text-muted-foreground md:inline">
+                    {current.userEmail}
+                  </span>
+                  <ChevronDown className="hidden size-3.5 opacity-60 md:inline" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                  <p className="text-xs text-muted-foreground">Sessão iniciada como</p>
+                  <p className="truncate text-sm font-medium text-foreground">{current.userEmail}</p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/definicoes/membros">Membros do agregado</Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <form action={signOut}>
+                  <DropdownMenuItem asChild>
+                    <button type="submit" className="w-full text-left">
+                      Sair
+                    </button>
+                  </DropdownMenuItem>
+                </form>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Mobile menu — every link, collapsed behind a hamburger below lg. */}
             <DropdownMenu>

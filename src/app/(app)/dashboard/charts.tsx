@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -23,6 +24,8 @@ import {
 import { formatAmountCents, formatCompactAmountCents } from "@/lib/format";
 import type { BalancePoint, CategoryTotal, CategoryTrend, MonthlyFlow } from "@/lib/analytics";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { cn } from "@/lib/utils";
 
 // Validated dataviz palette — see the dataviz skill's references/palette.md.
@@ -293,7 +296,69 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
 }
 
 // ---------------------------------------------------------------------------
-// KPI stat tile.
+// Hero net worth — the dominant KPI. Big animated figure, month-over-month
+// growth badge, and a quiet sparkline of the last 12 months bleeding into
+// the card's bottom edge as a "subtle visual accent" rather than a full chart.
+// ---------------------------------------------------------------------------
+const heroConfig = {
+  value: { label: "Saldo", color: SEQUENTIAL[2] },
+} satisfies ChartConfig;
+
+export function HeroNetWorth({
+  value,
+  deltaPct,
+  data,
+}: {
+  value: number;
+  deltaPct: number | null;
+  data: BalancePoint[];
+}) {
+  const positive = (deltaPct ?? 0) >= 0;
+  return (
+    <Card className="relative overflow-hidden py-6">
+      <CardContent className="relative z-10 flex flex-col gap-3">
+        <p className="text-sm font-medium text-muted-foreground">Património líquido</p>
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+            <AnimatedNumber value={value} format={formatAmountCents} />
+          </span>
+          {deltaPct !== null && Number.isFinite(deltaPct) && (
+            <Badge variant={positive ? "success" : "destructive"} className="gap-1">
+              {positive ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
+              {Math.abs(Math.round(deltaPct))}% este mês
+            </Badge>
+          )}
+        </div>
+      </CardContent>
+      {data.length > 1 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 opacity-90 sm:h-24">
+          <ChartContainer config={heroConfig} className="aspect-auto h-full w-full">
+            <AreaChart data={data} margin={{ left: 0, right: 0, top: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="heroFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={SEQUENTIAL[2]} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={SEQUENTIAL[2]} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <Area
+                dataKey="value"
+                type="monotone"
+                stroke={SEQUENTIAL[2]}
+                strokeWidth={2}
+                fill="url(#heroFill)"
+                isAnimationActive
+              />
+            </AreaChart>
+          </ChartContainer>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Secondary KPI stat tile — compact, deliberately lighter weight than the
+// hero net worth card above it.
 // ---------------------------------------------------------------------------
 export function KpiTile({
   label,
@@ -311,16 +376,16 @@ export function KpiTile({
 }) {
   const toneClass =
     delta?.tone === "good"
-      ? "text-emerald-600"
+      ? "text-success"
       : delta?.tone === "bad"
-        ? "text-red-600"
+        ? "text-destructive"
         : "text-muted-foreground";
-  const valueClass = valueTone === "bad" ? "text-red-600" : "text-foreground";
+  const valueClass = valueTone === "bad" ? "text-destructive" : "text-foreground";
   return (
-    <Card>
+    <Card size="sm">
       <CardContent>
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className={cn("mt-1 text-2xl font-semibold", valueClass)}>{value}</p>
+        <p className={cn("mt-1 text-xl font-semibold", valueClass)}>{value}</p>
         {delta && <p className={cn("mt-1 text-xs", toneClass)}>{delta.text}</p>}
       </CardContent>
     </Card>
