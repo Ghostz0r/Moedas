@@ -58,7 +58,15 @@ supabase db push
 
 ## Deployment
 
-Docker (`Dockerfile`, saída `standalone`) + `docker-compose.yml`, atrás de Caddy no VPS (`vendora.pt`). Deploy automático via GitHub Actions no push para `main` — ver `.github/workflows/`.
+Em produção em **https://vendora.pt**.
+
+Docker (`Dockerfile`, saída `standalone`) + `docker-compose.yml`, atrás de Caddy no VPS. O container só escuta em `127.0.0.1:3000` — é o Caddy que expõe HTTPS publicamente.
+
+Deploy automático via GitHub Actions (`.github/workflows/deploy.yml`) no push para `main`: liga-se ao VPS por SSH (chave dedicada, guardada como secret do repositório — `VPS_SSH_KEY`/`VPS_HOST`/`VPS_USER`), faz `git pull` e `docker compose up -d --build`. O próprio VPS tem uma segunda chave, só de leitura, para conseguir clonar/atualizar o repositório (repositório privado).
+
+Nota: `NEXT_PUBLIC_*` são embutidas no bundle do browser em *build time* — o `docker-compose.yml` passa-as como build args (lidas do `.env` do VPS), não bastaria só `env_file`.
+
+O `.env` real no VPS (`~/Moedas/.env`) não é gerido pelo Git — atualizar manualmente se as chaves mudarem.
 
 ## Estrutura
 
