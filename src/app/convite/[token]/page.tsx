@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AcceptInviteForm } from "./AcceptInviteForm";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default async function AcceptInvitePage({
   params,
@@ -19,26 +20,29 @@ export default async function AcceptInvitePage({
     invite && !invite.accepted_at && new Date(invite.expires_at) > new Date();
 
   return (
-    <div className="flex flex-1 items-center justify-center bg-zinc-50 px-4">
-      <div className="w-full max-w-sm rounded-lg border border-zinc-200 bg-white p-8 shadow-sm">
-        <h1 className="mb-1 text-xl font-semibold text-zinc-900">Moedas</h1>
-
-        {isValid ? (
-          <>
-            <p className="mb-6 text-sm text-zinc-500">
+    <div className="flex flex-1 items-center justify-center bg-muted/40 px-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="text-xl">Moedas</CardTitle>
+          {isValid && (
+            <CardDescription>
               Foi convidado para o agregado como <strong>{invite.email}</strong>.
               Clique na hiperligação recebida por email antes de definir a
               palavra-passe.
-            </p>
+            </CardDescription>
+          )}
+        </CardHeader>
+        <CardContent>
+          {isValid ? (
             <AcceptInviteForm token={token} />
-          </>
-        ) : (
-          <p className="text-sm text-red-700">
-            Este convite é inválido ou já expirou. Peça ao proprietário do
-            agregado para enviar um novo convite.
-          </p>
-        )}
-      </div>
+          ) : (
+            <p className="text-sm text-destructive">
+              Este convite é inválido ou já expirou. Peça ao proprietário do
+              agregado para enviar um novo convite.
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

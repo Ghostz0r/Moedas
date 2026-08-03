@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { requireHousehold } from "@/lib/household";
 import { signOut } from "@/lib/actions/household";
+import { Button } from "@/components/ui/button";
+
+const NAV_LINKS = [
+  { href: "/dashboard", label: "Painel" },
+  { href: "/contas", label: "Contas" },
+  { href: "/transacoes", label: "Transações" },
+  { href: "/definicoes/membros", label: "Membros" },
+  { href: "/definicoes/ligacoes-bancarias", label: "Bancos" },
+];
 
 export default async function AppLayout({
   children,
@@ -10,46 +19,30 @@ export default async function AppLayout({
   const current = await requireHousehold();
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+    <div className="flex min-h-screen flex-col bg-muted/40">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <div className="flex items-center gap-8">
-            <span className="text-lg font-semibold text-zinc-900">Moedas</span>
-            <nav className="flex gap-6 text-sm text-zinc-600">
-              <Link href="/dashboard" className="hover:text-zinc-900">
-                Painel
-              </Link>
-              <Link href="/contas" className="hover:text-zinc-900">
-                Contas
-              </Link>
-              <Link href="/transacoes" className="hover:text-zinc-900">
-                Transações
-              </Link>
-              <Link href="/definicoes/membros" className="hover:text-zinc-900">
-                Membros
-              </Link>
-              <Link
-                href="/definicoes/ligacoes-bancarias"
-                className="hover:text-zinc-900"
-              >
-                Bancos
-              </Link>
+            <span className="text-lg font-semibold text-foreground">Moedas</span>
+            <nav className="flex gap-1 text-sm">
+              {NAV_LINKS.map((link) => (
+                <Button key={link.href} asChild variant="ghost" size="sm" className="text-muted-foreground">
+                  <Link href={link.href}>{link.label}</Link>
+                </Button>
+              ))}
             </nav>
           </div>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-zinc-500">{current.userEmail}</span>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-muted-foreground">{current.userEmail}</span>
             <form action={signOut}>
-              <button
-                type="submit"
-                className="text-sm font-medium text-zinc-600 hover:text-zinc-900"
-              >
+              <Button type="submit" variant="outline" size="sm">
                 Sair
-              </button>
+              </Button>
             </form>
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
         {children}
       </main>
     </div>

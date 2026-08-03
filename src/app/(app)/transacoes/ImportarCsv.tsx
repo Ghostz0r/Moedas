@@ -4,6 +4,17 @@ import { useState } from "react";
 import Papa from "papaparse";
 import { importTransactions, type ParsedImportRow } from "@/lib/actions/import";
 import { parseAmountToCents } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Account = { id: string; name: string };
 
@@ -57,6 +68,7 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
   const dataRows = hasHeaderRow ? rawRows.slice(1) : rawRows;
   const preview = dataRows.slice(0, 5);
   const columnCount = rawRows[0]?.length ?? 0;
+  const columnOptions = Array.from({ length: columnCount }, (_, i) => i);
 
   async function handleImport() {
     setError(null);
@@ -103,160 +115,145 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-zinc-700">
-          Ficheiro CSV
-        </label>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="csv-file">Ficheiro CSV</Label>
         <input
+          id="csv-file"
           type="file"
           accept=".csv,text/csv"
           onChange={handleFile}
-          className="text-sm"
+          className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:font-medium"
         />
       </div>
 
       {rawRows.length > 0 && (
         <>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                checked={hasHeaderRow}
-                onChange={(e) => setHasHeaderRow(e.target.checked)}
-              />
+          <div className="flex flex-wrap gap-6">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <Checkbox checked={hasHeaderRow} onCheckedChange={(v) => setHasHeaderRow(v === true)} />
               A primeira linha é cabeçalho
             </label>
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                checked={invertSign}
-                onChange={(e) => setInvertSign(e.target.checked)}
-              />
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <Checkbox checked={invertSign} onCheckedChange={(v) => setInvertSign(v === true)} />
               Inverter sinal (despesas aparecem como positivas)
             </label>
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              Conta
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="rounded-md border border-zinc-300 px-2 py-1"
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <Label>Conta</Label>
+              <Select value={accountId} onValueChange={setAccountId}>
+                <SelectTrigger className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              Coluna da data
-              <select
-                value={dateCol}
-                onChange={(e) => setDateCol(Number(e.target.value))}
-                className="rounded-md border border-zinc-300 px-2 py-1"
-              >
-                {Array.from({ length: columnCount }).map((_, i) => (
-                  <option key={i} value={i}>
-                    Coluna {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <Label>Coluna da data</Label>
+              <Select value={String(dateCol)} onValueChange={(v) => setDateCol(Number(v))}>
+                <SelectTrigger className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {columnOptions.map((i) => (
+                    <SelectItem key={i} value={String(i)}>
+                      Coluna {i + 1}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              Formato da data
-              <select
-                value={dateFormat}
-                onChange={(e) => setDateFormat(e.target.value as DateFormat)}
-                className="rounded-md border border-zinc-300 px-2 py-1"
-              >
-                {DATE_FORMATS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <Label>Formato da data</Label>
+              <Select value={dateFormat} onValueChange={(v) => setDateFormat(v as DateFormat)}>
+                <SelectTrigger className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATE_FORMATS.map((f) => (
+                    <SelectItem key={f} value={f}>
+                      {f}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              Coluna da descrição
-              <select
-                value={descCol}
-                onChange={(e) => setDescCol(Number(e.target.value))}
-                className="rounded-md border border-zinc-300 px-2 py-1"
-              >
-                {Array.from({ length: columnCount }).map((_, i) => (
-                  <option key={i} value={i}>
-                    Coluna {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <Label>Coluna da descrição</Label>
+              <Select value={String(descCol)} onValueChange={(v) => setDescCol(Number(v))}>
+                <SelectTrigger className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {columnOptions.map((i) => (
+                    <SelectItem key={i} value={String(i)}>
+                      Coluna {i + 1}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              Coluna do valor
-              <select
-                value={amountCol}
-                onChange={(e) => setAmountCol(Number(e.target.value))}
-                className="rounded-md border border-zinc-300 px-2 py-1"
-              >
-                {Array.from({ length: columnCount }).map((_, i) => (
-                  <option key={i} value={i}>
-                    Coluna {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <Label>Coluna do valor</Label>
+              <Select value={String(amountCol)} onValueChange={(v) => setAmountCol(Number(v))}>
+                <SelectTrigger className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {columnOptions.map((i) => (
+                    <SelectItem key={i} value={String(i)}>
+                      Coluna {i + 1}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-md border border-zinc-200">
-            <table className="min-w-full text-xs">
-              <thead className="bg-zinc-50 text-zinc-500">
-                <tr>
-                  {Array.from({ length: columnCount }).map((_, i) => (
-                    <th key={i} className="px-3 py-2 text-left font-medium">
-                      Coluna {i + 1}
-                    </th>
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {columnOptions.map((i) => (
+                    <TableHead key={i}>Coluna {i + 1}</TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {preview.map((row, i) => (
-                  <tr key={i}>
+                  <TableRow key={i}>
                     {row.map((cell, j) => (
-                      <td key={j} className="px-3 py-2 text-zinc-700">
+                      <TableCell key={j} className="text-muted-foreground">
                         {cell}
-                      </td>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
 
           {error && (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
           )}
           {status && (
-            <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
-              {status}
-            </p>
+            <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{status}</p>
           )}
 
-          <button
-            type="button"
-            onClick={handleImport}
-            disabled={isImporting || !accountId}
-            className="self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-          >
+          <Button type="button" onClick={handleImport} disabled={isImporting || !accountId} className="self-start">
             {isImporting ? "A importar..." : "Importar"}
-          </button>
+          </Button>
         </>
       )}
     </div>

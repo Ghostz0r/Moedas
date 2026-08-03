@@ -1,6 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { inviteMember, removeMember } from "@/lib/actions/household";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default async function MembrosPage() {
   const current = await requireHousehold();
@@ -23,82 +27,68 @@ export default async function MembrosPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-zinc-900">Membros</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <h1 className="text-2xl font-semibold text-foreground">Membros</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Quem tem acesso aos dados deste agregado.
         </p>
       </div>
 
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-700">
-          Membros atuais
-        </h2>
-        <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Membros atuais</CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-border">
           {members?.map((member) => (
-            <li
+            <div
               key={member.user_id}
-              className="flex items-center justify-between px-4 py-3"
+              className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
             >
-              <div className="text-sm">
-                <span className="font-medium text-zinc-900">
-                  {member.user_id === current.userId
-                    ? current.userEmail
-                    : member.user_id}
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium text-foreground">
+                  {member.user_id === current.userId ? current.userEmail : member.user_id}
                 </span>
-                <span className="ml-2 text-zinc-400">
+                <Badge variant={member.role === "owner" ? "default" : "secondary"}>
                   {member.role === "owner" ? "proprietário" : "membro"}
-                </span>
+                </Badge>
               </div>
               {current.role === "owner" && member.user_id !== current.userId && (
                 <form action={removeMember}>
                   <input type="hidden" name="userId" value={member.user_id} />
-                  <button
-                    type="submit"
-                    className="text-sm text-red-600 hover:text-red-800"
-                  >
+                  <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
                     Remover
-                  </button>
+                  </Button>
                 </form>
               )}
-            </li>
+            </div>
           ))}
-        </ul>
-      </section>
+        </CardContent>
+      </Card>
 
       {current.role === "owner" && (
-        <section>
-          <h2 className="mb-3 text-sm font-medium text-zinc-700">
-            Convidar novo membro
-          </h2>
-          <form action={inviteMember} className="flex max-w-sm gap-2">
-            <input
-              type="email"
-              name="email"
-              required
-              placeholder="email@exemplo.pt"
-              className="flex-1 rounded-md border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
-            >
-              Convidar
-            </button>
-          </form>
+        <Card className="max-w-sm">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Convidar novo membro</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form action={inviteMember} className="flex gap-2">
+              <Input type="email" name="email" required placeholder="email@exemplo.pt" className="flex-1" />
+              <Button type="submit">Convidar</Button>
+            </form>
 
-          {pendingInvites && pendingInvites.length > 0 && (
-            <div className="mt-4">
-              <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">
-                Convites pendentes
-              </h3>
-              <ul className="text-sm text-zinc-600">
-                {pendingInvites.map((invite) => (
-                  <li key={invite.id}>{invite.email}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
+            {pendingInvites && pendingInvites.length > 0 && (
+              <div className="mt-4">
+                <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Convites pendentes
+                </h3>
+                <ul className="text-sm text-foreground">
+                  {pendingInvites.map((invite) => (
+                    <li key={invite.id}>{invite.email}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

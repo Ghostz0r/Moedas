@@ -2,6 +2,18 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createAccount, deleteAccount } from "@/lib/actions/accounts";
 import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export default async function ContasPage() {
   const current = await requireHousehold();
@@ -16,78 +28,78 @@ export default async function ContasPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-zinc-900">Contas</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <h1 className="text-2xl font-semibold text-foreground">Contas</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Contas manuais e sincronizadas do agregado.
         </p>
       </div>
 
-      <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
-        {accounts?.length ? (
-          accounts.map((account) => (
-            <li
-              key={account.id}
-              className="flex items-center justify-between px-4 py-3"
-            >
-              <div>
-                <p className="text-sm font-medium text-zinc-900">
-                  {account.name}
-                </p>
-                <p className="text-xs text-zinc-400">
-                  {ACCOUNT_TYPE_LABELS[account.type as keyof typeof ACCOUNT_TYPE_LABELS]}
-                  {account.source === "enablebanking" ? " · sincronizada" : " · manual"}
-                </p>
+      <Card size="sm">
+        <CardContent className="divide-y divide-border">
+          {accounts?.length ? (
+            accounts.map((account) => (
+              <div
+                key={account.id}
+                className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="text-sm font-medium text-foreground">{account.name}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      {ACCOUNT_TYPE_LABELS[account.type as keyof typeof ACCOUNT_TYPE_LABELS]}
+                    </span>
+                    <Badge variant={account.source === "enablebanking" ? "default" : "secondary"}>
+                      {account.source === "enablebanking" ? "sincronizada" : "manual"}
+                    </Badge>
+                  </div>
+                </div>
+                <form action={deleteAccount}>
+                  <input type="hidden" name="accountId" value={account.id} />
+                  <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                    Eliminar
+                  </Button>
+                </form>
               </div>
-              <form action={deleteAccount}>
-                <input type="hidden" name="accountId" value={account.id} />
-                <button
-                  type="submit"
-                  className="text-sm text-red-600 hover:text-red-800"
-                >
-                  Eliminar
-                </button>
-              </form>
-            </li>
-          ))
-        ) : (
-          <li className="px-4 py-6 text-sm text-zinc-400">
-            Ainda não tem contas. Adicione uma abaixo.
-          </li>
-        )}
-      </ul>
+            ))
+          ) : (
+            <p className="py-2 text-sm text-muted-foreground">
+              Ainda não tem contas. Adicione uma abaixo.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-700">
-          Adicionar conta manual
-        </h2>
-        <form action={createAccount} className="flex max-w-md flex-col gap-3">
-          <input
-            type="text"
-            name="name"
-            required
-            placeholder="Nome (ex.: Conta à Ordem CGD)"
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-500 focus:outline-none"
-          />
-          <select
-            name="type"
-            required
-            defaultValue="checking"
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-500 focus:outline-none"
-          >
-            {Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className="self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
-          >
-            Adicionar
-          </button>
-        </form>
-      </section>
+      <Card className="max-w-md">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Adicionar conta manual</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={createAccount} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="name">Nome</Label>
+              <Input id="name" name="name" required placeholder="ex.: Conta à Ordem CGD" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="type">Tipo</Label>
+              <Select name="type" required defaultValue="checking">
+                <SelectTrigger id="type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" className="mt-1 self-start">
+              Adicionar
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

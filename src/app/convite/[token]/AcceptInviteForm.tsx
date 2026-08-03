@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { finalizeInviteAcceptance } from "@/lib/actions/invite";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 
 export function AcceptInviteForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
@@ -35,11 +38,9 @@ export function AcceptInviteForm({ token }: { token: string }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label htmlFor="password" className="text-sm font-medium text-zinc-700">
-          Defina a sua palavra-passe
-        </label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="password">Defina a sua palavra-passe</Label>
+        <Input
           id="password"
           type="password"
           required
@@ -47,23 +48,18 @@ export function AcceptInviteForm({ token }: { token: string }) {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="rounded-md border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-500 focus:outline-none"
         />
       </div>
 
       {error && (
-        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={isPending}
-        className="mt-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-      >
+      <Button type="submit" disabled={isPending} className="mt-2">
         {isPending ? "A concluir..." : "Aceitar convite"}
-      </button>
+      </Button>
     </form>
   );
 }

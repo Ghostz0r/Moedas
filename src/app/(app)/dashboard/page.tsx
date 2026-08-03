@@ -1,118 +1,168 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { formatAmountCents } from "@/lib/format";
-
-function currentMonthRange() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  return {
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10),
-  };
-}
+import {
+  balancesByAccount,
+  balanceTrend,
+  categoryMonthlyTrend,
+  categoryTotals,
+  lastNMonthKeys,
+  monthlyIncomeExpense,
+  type Tx,
+} from "@/lib/analytics";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  BalanceAreaChart,
+  CategoryBarChart,
+  CategoryStackedChart,
+  KpiTile,
+  TrendLineChart,
+} from "./charts";
 
 export default async function DashboardPage() {
   const current = await requireHousehold();
   const supabase = await createClient();
-  const { start, end } = currentMonthRange();
 
-  const [{ data: accounts }, { data: allTransactions }, { data: monthExpenses }] =
-    await Promise.all([
-      supabase
-        .from("accounts")
-        .select("id, name")
-        .eq("household_id", current.householdId),
-      supabase
-        .from("transactions")
-        .select("account_id, amount_cents")
-        .eq("household_id", current.householdId),
-      supabase
-        .from("transactions")
-        .select("amount_cents, categories(name)")
-        .eq("household_id", current.householdId)
-        .lt("amount_cents", 0)
-        .gte("date", start)
-        .lt("date", end),
-    ]);
+  const [{ data: accounts }, { data: rows }] = await Promise.all([
+    supabase
+      .from("accounts")
+      .select("id, name")
+      .eq("household_id", current.householdId)
+      .order("name"),
+    supabase
+      .from("transactions")
+      .select("account_id, amount_cents, date, categories(name)")
+      .eq("household_id", current.householdId)
+      .order("date"),
+  ]);
 
-  const balanceByAccount = new Map<string, number>();
-  for (const tx of allTransactions ?? []) {
-    balanceByAccount.set(
-      tx.account_id,
-      (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents,
-    );
+  const transactions: Tx[] = (rows ?? []).map((row) => ({
+    account_id: row.account_id,
+    amount_cents: row.amount_cents,
+    date: row.date,
+    categoryName: (row.categories as unknown as { name: string } | null)?.name ?? null,
+  }));
+
+  const months12 = lastNMonthKeys(12);
+  const months6 = lastNMonthKeys(6);
+  const currentMonthKey = months12[months12.length - 1];
+
+  const balanceByAccount = balancesByAccount(transactions);
+  const totalBalance = [...balanceByAccount.values()].reduce((sum, v) => sum + v, 0);
+
+  const flows = monthlyIncomeExpense(transactions, months12);
+  const thisFlow = flows[flows.length - 1];
+  const lastFlow = flows[flows.length - 2];
+  const netThisMonth = thisFlow.income - thisFlow.expenses;
+  const netLastMonth = lastFlow.income - lastFlow.expenses;
+
+  // `higherIsBetter` flips the color rule: a rise in income/savings is good,
+  // but a rise in expenses is bad — same math, opposite verdict.
+  function delta(
+    curr: number,
+    previous: number,
+    higherIsBetter: boolean,
+  ): { text: string; tone: "good" | "bad" | "neutral" } {
+    if (previous === 0 && curr === 0) return { text: "Sem variação", tone: "neutral" };
+    const diff = curr - previous;
+    const pct = previous !== 0 ? Math.round((diff / Math.abs(previous)) * 100) : 100;
+    const sign = diff >= 0 ? "+" : "";
+    const isGood = higherIsBetter ? diff > 0 : diff < 0;
+    return {
+      text: `${sign}${pct}% vs. mês anterior`,
+      tone: diff === 0 ? "neutral" : isGood ? "good" : "bad",
+    };
   }
 
-  const spendByCategory = new Map<string, number>();
-  for (const tx of monthExpenses ?? []) {
-    const category = tx.categories as unknown as { name: string } | null;
-    const label = category?.name ?? "Sem categoria";
-    spendByCategory.set(label, (spendByCategory.get(label) ?? 0) + tx.amount_cents);
-  }
-  const sortedSpend = [...spendByCategory.entries()].sort((a, b) => a[1] - b[1]);
-  const totalMonthSpend = sortedSpend.reduce((sum, [, cents]) => sum + cents, 0);
+  const balancePoints = balanceTrend(transactions, months12);
+  const monthExpenses = transactions.filter((tx) => tx.date.slice(0, 7) === currentMonthKey);
+  const categorySpend = categoryTotals(monthExpenses);
+  const categoryTrend = categoryMonthlyTrend(transactions, months6);
 
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-zinc-900">
-          {current.householdName}
-        </h1>
+        <h1 className="text-2xl font-semibold text-zinc-900">{current.householdName}</h1>
         <p className="mt-1 text-sm text-zinc-500">Resumo financeiro</p>
       </div>
 
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-700">Saldo por conta</h2>
-        <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
-          {accounts?.length ? (
-            accounts.map((account) => (
-              <li
-                key={account.id}
-                className="flex items-center justify-between px-4 py-3"
-              >
-                <span className="text-sm text-zinc-900">{account.name}</span>
-                <span className="text-sm font-medium text-zinc-900">
-                  {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
-                </span>
-              </li>
-            ))
-          ) : (
-            <li className="px-4 py-6 text-sm text-zinc-400">
-              Ainda não tem contas.
-            </li>
-          )}
-        </ul>
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <KpiTile label="Saldo total" value={formatAmountCents(totalBalance)} />
+        <KpiTile
+          label="Receitas (mês)"
+          value={formatAmountCents(thisFlow.income)}
+          delta={delta(thisFlow.income, lastFlow.income, true)}
+        />
+        <KpiTile
+          label="Despesas (mês)"
+          value={formatAmountCents(thisFlow.expenses)}
+          delta={delta(thisFlow.expenses, lastFlow.expenses, false)}
+        />
+        <KpiTile
+          label="Poupança líquida (mês)"
+          value={formatAmountCents(netThisMonth)}
+          delta={delta(netThisMonth, netLastMonth, true)}
+        />
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Receitas vs. despesas (12 meses)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <TrendLineChart data={flows} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Saldo ao longo do tempo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BalanceAreaChart data={balancePoints} />
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Gastos por categoria (mês atual)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CategoryBarChart data={categorySpend} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Categorias ao longo do tempo (6 meses)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CategoryStackedChart trend={categoryTrend} />
+          </CardContent>
+        </Card>
       </section>
 
       <section>
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-sm font-medium text-zinc-700">
-            Gastos por categoria (mês atual)
-          </h2>
-          <span className="text-sm font-medium text-red-600">
-            {formatAmountCents(totalMonthSpend)}
-          </span>
-        </div>
-        <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
-          {sortedSpend.length ? (
-            sortedSpend.map(([label, cents]) => (
-              <li
-                key={label}
-                className="flex items-center justify-between px-4 py-3"
-              >
-                <span className="text-sm text-zinc-900">{label}</span>
-                <span className="text-sm text-red-600">
-                  {formatAmountCents(cents)}
-                </span>
-              </li>
-            ))
-          ) : (
-            <li className="px-4 py-6 text-sm text-zinc-400">
-              Sem despesas registadas este mês.
-            </li>
-          )}
-        </ul>
+        <h2 className="mb-3 text-sm font-medium text-zinc-700">Saldo por conta</h2>
+        <Card size="sm">
+          <CardContent className="divide-y divide-border">
+            {accounts?.length ? (
+              accounts.map((account) => (
+                <div key={account.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+                  <span className="text-sm text-zinc-900">{account.name}</span>
+                  <span className="text-sm font-medium text-zinc-900">
+                    {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-zinc-400">Ainda não tem contas.</p>
+            )}
+          </CardContent>
+        </Card>
       </section>
     </div>
   );
