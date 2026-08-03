@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Receipt, SplitSquareHorizontal } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
@@ -10,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CategoryIcon } from "@/lib/categoryIcons";
 import {
   Select,
   SelectContent,
@@ -197,62 +199,84 @@ export default async function TransacoesPage({
               return (
                 <div
                   key={tx.id}
-                  className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+                  className="group flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                 >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {tx.description || category?.name || "Sem descrição"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDate(tx.date)} · {account?.name}
-                      {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                      {isSplit ? (
+                        <SplitSquareHorizontal className="size-4" strokeWidth={2} />
+                      ) : (
+                        <CategoryIcon name={category?.name} className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {tx.description || category?.name || "Sem descrição"}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {formatDate(tx.date)} · {account?.name}
+                        {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <span
                       className={
                         tx.amount_cents < 0
-                          ? "text-sm font-medium text-red-600"
-                          : "text-sm font-medium text-emerald-700"
+                          ? "text-sm font-medium text-foreground"
+                          : "text-sm font-medium text-success"
                       }
                     >
+                      {tx.amount_cents < 0 ? "" : "+"}
                       {formatAmountCents(tx.amount_cents)}
                     </span>
-                    <SplitTransactionDialog
-                      transactionId={tx.id}
-                      amountCents={tx.amount_cents}
-                      categories={categories ?? []}
-                      existingSplits={
-                        splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
-                      }
-                    />
-                    {isSplit && (
-                      <form action={clearTransactionSplits}>
+                    <div className="flex items-center gap-1 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
+                      <SplitTransactionDialog
+                        transactionId={tx.id}
+                        amountCents={tx.amount_cents}
+                        categories={categories ?? []}
+                        existingSplits={
+                          splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
+                        }
+                      />
+                      {isSplit && (
+                        <form action={clearTransactionSplits}>
+                          <input type="hidden" name="transactionId" value={tx.id} />
+                          <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
+                            Remover divisão
+                          </Button>
+                        </form>
+                      )}
+                      <form action={deleteTransaction}>
                         <input type="hidden" name="transactionId" value={tx.id} />
-                        <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
-                          Remover divisão
+                        <Button
+                          type="submit"
+                          variant="ghost"
+                          size="sm"
+                          className="text-muted-foreground hover:text-destructive"
+                        >
+                          Eliminar
                         </Button>
                       </form>
-                    )}
-                    <form action={deleteTransaction}>
-                      <input type="hidden" name="transactionId" value={tx.id} />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="sm"
-                        className="text-muted-foreground hover:text-destructive"
-                      >
-                        Eliminar
-                      </Button>
-                    </form>
+                    </div>
                   </div>
                 </div>
               );
             })
           ) : (
-            <p className="py-2 text-sm text-muted-foreground">
-              {hasFilters ? "Sem transações para estes filtros." : "Ainda não há transações."}
-            </p>
+            <div className="flex flex-col items-center gap-2 py-8 text-center">
+              <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Receipt className="size-5" strokeWidth={2} />
+              </span>
+              <p className="text-sm font-medium text-foreground">
+                {hasFilters ? "Sem transações para estes filtros" : "Ainda não há transações"}
+              </p>
+              {hasFilters && (
+                <Link href="/transacoes" className="text-sm text-primary underline-offset-4 hover:underline">
+                  Limpar filtros
+                </Link>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>

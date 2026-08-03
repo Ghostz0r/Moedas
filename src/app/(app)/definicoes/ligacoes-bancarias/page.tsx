@@ -1,3 +1,4 @@
+import { Landmark, Link2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { startBankConnection, syncBankConnection } from "@/lib/actions/bankConnections";
@@ -21,10 +22,12 @@ const CONNECTION_STATUS_LABELS: Record<string, string> = {
   revoked: "revogada",
 };
 
-const CONNECTION_STATUS_VARIANT: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  pending: "secondary",
-  active: "default",
-  expired: "outline",
+// Deliberately generic iconography (a plain bank glyph, not the institution's
+// real logo) — avoids any trademark implication of an official partnership.
+const CONNECTION_STATUS_VARIANT: Record<string, "success" | "warning" | "destructive"> = {
+  pending: "warning",
+  active: "success",
+  expired: "warning",
   revoked: "destructive",
 };
 
@@ -67,47 +70,80 @@ export default async function LigacoesBancariasPage({
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{erro}</p>
       )}
       {sucesso && (
-        <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
           Conta ligada com sucesso.
         </p>
       )}
 
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Ligações existentes</CardTitle>
-        </CardHeader>
-        <CardContent className="divide-y divide-border">
-          {connections?.length ? (
-            connections.map((conn) => {
-              const accounts = conn.accounts as unknown as { id: string; name: string }[];
-              return (
-                <div key={conn.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{conn.institution_id}</p>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                      <Badge variant={CONNECTION_STATUS_VARIANT[conn.status] ?? "secondary"}>
-                        {CONNECTION_STATUS_LABELS[conn.status] ?? conn.status}
-                      </Badge>
-                      {conn.consent_expires_at && <span>válido até {formatDate(conn.consent_expires_at)}</span>}
-                      {accounts?.length ? <span>{accounts.length} conta(s)</span> : null}
+      {connections?.length ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {connections.map((conn) => {
+            const accounts = conn.accounts as unknown as { id: string; name: string }[];
+            return (
+              <Card key={conn.id} size="sm" interactive>
+                <CardContent className="flex flex-col gap-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Landmark className="size-5" strokeWidth={2} />
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{conn.institution_id}</p>
+                        {conn.consent_expires_at && (
+                          <p className="text-xs text-muted-foreground">
+                            Válido até {formatDate(conn.consent_expires_at)}
+                          </p>
+                        )}
+                      </div>
                     </div>
+                    <Badge variant={CONNECTION_STATUS_VARIANT[conn.status] ?? "warning"}>
+                      {CONNECTION_STATUS_LABELS[conn.status] ?? conn.status}
+                    </Badge>
                   </div>
+
+                  {accounts?.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {accounts.map((a) => (
+                        <span
+                          key={a.id}
+                          className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+                        >
+                          {a.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Sem contas associadas ainda.</p>
+                  )}
+
                   {conn.status === "active" && (
                     <form action={syncBankConnection}>
                       <input type="hidden" name="bankConnectionId" value={conn.id} />
-                      <Button type="submit" variant="outline" size="sm">
+                      <Button type="submit" variant="outline" size="sm" className="w-full">
                         Sincronizar agora
                       </Button>
                     </form>
                   )}
-                </div>
-              );
-            })
-          ) : (
-            <p className="py-2 text-sm text-muted-foreground">Ainda não tem ligações bancárias.</p>
-          )}
-        </CardContent>
-      </Card>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card size="sm">
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Link2 className="size-5" strokeWidth={2} />
+            </span>
+            <div>
+              <p className="text-sm font-medium text-foreground">Ainda não tem ligações bancárias</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Ligue uma conta abaixo para sincronizar transações automaticamente.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="max-w-md">
         <CardHeader>

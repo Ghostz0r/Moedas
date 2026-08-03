@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PiggyBank } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setBudget, deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CategoryIcon } from "@/lib/categoryIcons";
 import {
   Select,
   SelectContent,
@@ -183,29 +185,39 @@ export default async function OrcamentosPage({
                     const carry = budget.rollover ? rolloverCarry(budget.category_id) : 0;
                     const effectiveBudget = budget.amount_planned_cents + carry;
                     const ratio = effectiveBudget > 0 ? spent / effectiveBudget : 0;
-                    const barColor = ratio > 1 ? "bg-red-500" : ratio > 0.8 ? "bg-amber-500" : "bg-emerald-500";
+                    const barColor = ratio > 1 ? "bg-destructive" : ratio > 0.8 ? "bg-warning" : "bg-success";
                     return (
                       <TableRow key={budget.id}>
                         <TableCell className="font-medium text-foreground">
-                          {category?.name ?? "—"}
+                          <span className="flex items-center gap-2">
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                              <CategoryIcon name={category?.name} className="size-3.5" />
+                            </span>
+                            {category?.name ?? "—"}
+                          </span>
                         </TableCell>
                         <TableCell>
                           {formatAmountCents(effectiveBudget)}
                           {carry > 0 && (
-                            <span className="ml-1 text-xs text-emerald-600">
+                            <span className="ml-1 text-xs text-success">
                               (+{formatAmountCents(carry)} transportado)
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className={ratio > 1 ? "text-red-600" : "text-foreground"}>
+                        <TableCell className={ratio > 1 ? "text-destructive" : "text-foreground"}>
                           {formatAmountCents(spent)}
                         </TableCell>
                         <TableCell>
-                          <div className="h-2 w-32 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className={`h-full rounded-full ${barColor}`}
-                              style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                            />
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-2.5 w-32 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className={`h-full rounded-full ${barColor} transition-[width] duration-500 ease-out`}
+                                style={{ width: `${Math.min(100, ratio * 100)}%` }}
+                              />
+                            </div>
+                            <span className="w-9 text-xs tabular-nums text-muted-foreground">
+                              {Math.round(ratio * 100)}%
+                            </span>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -228,8 +240,16 @@ export default async function OrcamentosPage({
               </Table>
             </div>
           ) : (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-sm text-muted-foreground">Ainda não definiu orçamentos para este mês.</p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <PiggyBank className="size-5" strokeWidth={2} />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-foreground">Ainda não definiu orçamentos para este mês</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Defina um limite por categoria abaixo, ou copie o mês anterior para começar mais depressa.
+                </p>
+              </div>
               <form action={copyPreviousMonthBudgets}>
                 <input type="hidden" name="month" value={month.key} />
                 <Button type="submit" variant="outline" size="sm">
@@ -305,7 +325,7 @@ export default async function OrcamentosPage({
                     <TableRow key={r.key}>
                       <TableCell className="font-medium text-foreground">{r.description}</TableCell>
                       <TableCell className="text-muted-foreground">{r.categoryName ?? "Sem categoria"}</TableCell>
-                      <TableCell className="text-red-600">{formatAmountCents(r.averageAmountCents)}</TableCell>
+                      <TableCell className="text-destructive">{formatAmountCents(r.averageAmountCents)}</TableCell>
                       <TableCell>{r.occurrences} meses</TableCell>
                       <TableCell>{formatDate(r.lastDate)}</TableCell>
                     </TableRow>
