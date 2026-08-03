@@ -5,6 +5,7 @@ import { requireHousehold } from "@/lib/household";
 import { signOut } from "@/lib/actions/household";
 import { getAlerts } from "@/lib/alerts";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +45,7 @@ export default async function AppLayout({
   const alerts = await getAlerts(supabase, current.householdId);
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/40">
+    <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <div className="flex items-center gap-8">
@@ -97,6 +98,7 @@ export default async function AppLayout({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            <ThemeToggle />
             <span className="text-sm text-muted-foreground">{current.userEmail}</span>
             <form action={signOut}>
               <Button type="submit" variant="outline" size="sm">

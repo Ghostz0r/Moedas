@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setBudget, deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
-import { detectRecurring, lastNMonthKeys, type RecurringTx } from "@/lib/analytics";
+import { detectRecurring, lastNMonthKeys, spendByCategoryId, type RecurringTx } from "@/lib/analytics";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -111,24 +111,8 @@ export default async function OrcamentosPage({
       .lt("date", month.start),
   ]);
 
-  // Splits take priority over the transaction's own category_id — a split
-  // transaction's total counts toward each of its split categories instead.
-  function spendByCategory(rows: { category_id: string | null; amount_cents: number; transaction_splits?: { category_id: string; amount_cents: number }[] | null }[]) {
-    const totals = new Map<string, number>();
-    for (const tx of rows) {
-      if (tx.transaction_splits?.length) {
-        for (const split of tx.transaction_splits) {
-          totals.set(split.category_id, (totals.get(split.category_id) ?? 0) + -split.amount_cents);
-        }
-      } else if (tx.category_id) {
-        totals.set(tx.category_id, (totals.get(tx.category_id) ?? 0) + -tx.amount_cents);
-      }
-    }
-    return totals;
-  }
-
-  const spentByCategory = spendByCategory(monthExpenses ?? []);
-  const previousSpentByCategory = spendByCategory(previousExpenses ?? []);
+  const spentByCategory = spendByCategoryId(monthExpenses ?? []);
+  const previousSpentByCategory = spendByCategoryId(previousExpenses ?? []);
   const previousBudgetByCategory = new Map(previousBudgets?.map((b) => [b.category_id, b.amount_planned_cents]) ?? []);
 
   // Rollover carries only positive leftover (underspend) forward — not a

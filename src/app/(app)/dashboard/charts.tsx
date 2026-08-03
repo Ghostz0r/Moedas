@@ -26,16 +26,23 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 // Validated dataviz palette — see the dataviz skill's references/palette.md.
-// Charts stay pinned to light mode (see globals.css .viz-root comment), so
-// only the light-mode hex values are used here.
+// These reference the --viz-* custom properties defined in globals.css
+// (:root / .dark), so colors switch automatically with the theme toggle —
+// same mechanism as every other themed token in the app.
 const SERIES = {
-  blue: "#2a78d6",
-  orange: "#eb6834",
-  aqua: "#1baf7a",
-  yellow: "#eda100",
-  other: "#c3c2b7",
+  blue: "var(--viz-series-1)",
+  orange: "var(--viz-series-2)",
+  aqua: "var(--viz-series-3)",
+  yellow: "var(--viz-series-4)",
+  other: "var(--viz-other)",
 };
-const SEQUENTIAL = ["#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"];
+const SEQUENTIAL = [
+  "var(--viz-seq-100)",
+  "var(--viz-seq-250)",
+  "var(--viz-seq-400)",
+  "var(--viz-seq-550)",
+  "var(--viz-seq-700)",
+];
 
 // ---------------------------------------------------------------------------
 // Income vs expenses trend — two-series line chart.
@@ -55,7 +62,7 @@ export function TrendLineChart({ data }: { data: MonthlyFlow[] }) {
           tickLine={false}
           axisLine={false}
           tickMargin={8}
-          width={52}
+          width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
         <ChartTooltip
@@ -106,7 +113,7 @@ export function BalanceAreaChart({ data }: { data: BalancePoint[] }) {
           tickLine={false}
           axisLine={false}
           tickMargin={8}
-          width={52}
+          width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
         <ChartTooltip
@@ -122,6 +129,78 @@ export function BalanceAreaChart({ data }: { data: BalancePoint[] }) {
         />
       </AreaChart>
     </ChartContainer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Expense trend — single-series area chart (magnitude only, sequential hue).
+// ---------------------------------------------------------------------------
+const expenseTrendConfig = {
+  expenses: { label: "Despesas", color: SEQUENTIAL[2] },
+} satisfies ChartConfig;
+
+export function ExpenseTrendChart({ data }: { data: MonthlyFlow[] }) {
+  return (
+    <ChartContainer config={expenseTrendConfig} className="aspect-auto h-44 w-full">
+      <AreaChart data={data} margin={{ left: 4, right: 4, top: 4, bottom: 0 }}>
+        <defs>
+          <linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={SEQUENTIAL[2]} stopOpacity={0.18} />
+            <stop offset="100%" stopColor={SEQUENTIAL[2]} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+        <ChartTooltip content={<ChartTooltipContent formatter={(value) => formatAmountCents(Number(value))} />} />
+        <Area
+          dataKey="expenses"
+          type="monotone"
+          stroke={SEQUENTIAL[2]}
+          strokeWidth={2.5}
+          fill="url(#expenseFill)"
+          dot={{ r: 3.5, fill: SEQUENTIAL[2], strokeWidth: 0 }}
+          activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
+        />
+      </AreaChart>
+    </ChartContainer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Category distribution — one thick segmented bar + legend (share of total
+// expense this month), matching the imported design's "Distribuição de
+// despesas". Sequential ramp: the biggest category is the most saturated.
+// ---------------------------------------------------------------------------
+export function DistributionBar({ data }: { data: CategoryTotal[] }) {
+  if (data.length === 0) {
+    return <p className="text-sm text-muted-foreground">Sem despesas registadas este mês.</p>;
+  }
+  const top = [...data].sort((a, b) => b.value - a.value).slice(0, 5);
+  const total = top.reduce((sum, d) => sum + d.value, 0) || 1;
+
+  return (
+    <div>
+      <div className="mb-3 flex h-3.5 overflow-hidden rounded-sm">
+        {top.map((row, i) => (
+          <div
+            key={row.label}
+            style={{ width: `${(row.value / total) * 100}%`, backgroundColor: SEQUENTIAL[SEQUENTIAL.length - 1 - i] }}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+        {top.map((row, i) => (
+          <span key={row.label} className="flex items-center gap-1.5">
+            <span
+              className="inline-block size-2 rounded-full"
+              style={{ backgroundColor: SEQUENTIAL[SEQUENTIAL.length - 1 - i] }}
+            />
+            <span className="text-muted-foreground">
+              {row.label} — {formatAmountCents(row.value)}
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -197,7 +276,7 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
           tickLine={false}
           axisLine={false}
           tickMargin={8}
-          width={52}
+          width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
         <ChartTooltip

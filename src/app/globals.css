@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-inter);
+  --font-heading: var(--font-inter);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,97 +48,138 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Data-viz palette — see dataviz skill's references/palette.md for the source values. */
-.viz-root {
-  color-scheme: light;
-  --viz-surface: #fcfcfb;
-  --viz-text-primary: #0b0b0b;
-  --viz-text-secondary: #52514e;
-  --viz-text-muted: #898781;
-  --viz-grid: #e1e0d9;
-  --viz-baseline: #c3c2b7;
+/* ══════════════════════════════════════════════════════════════════════
+   Theme: "Nocturne" — imported from claude.ai/design
+   (Household Financial App Design, project 5cff1db0…, dashboards/nocturne).
+   The accent ramps are identical in both modes — only the ground
+   (background/surface/text/divider) flips; that's Nocturne's own design,
+   not a simplification made here.
+   ══════════════════════════════════════════════════════════════════════ */
+:root {
+  /* Data-viz — see dataviz skill's references/palette.md for the categorical
+     palette's validated source values. The sequential (magnitude) ramp uses
+     Nocturne's own accent purple instead — matching how the imported design
+     renders its single-value charts (expense trend, distribution). */
+  --viz-surface: #fafbfe;
+  --viz-text-primary: #23252d;
+  --viz-text-secondary: #595d6c;
+  --viz-text-muted: #75798c;
+  --viz-grid: color-mix(in srgb, #23252d 10%, transparent);
+  --viz-baseline: color-mix(in srgb, #23252d 20%, transparent);
   --viz-series-1: #2a78d6; /* blue — receitas */
   --viz-series-2: #eb6834; /* orange — despesas */
   --viz-series-3: #1baf7a; /* aqua */
   --viz-series-4: #eda100; /* yellow */
-  --viz-other: #c3c2b7; /* gray — "Outras" bucket */
-  --viz-seq-100: #cde2fb;
-  --viz-seq-250: #86b6ef;
-  --viz-seq-400: #3987e5;
-  --viz-seq-550: #1c5cab;
-  --viz-seq-700: #0d366b;
-}
-/* Charts are pinned to the light palette: every card they sit in is a fixed
-   bg-white surface (the rest of this app doesn't adapt to OS dark mode
-   either), so a dark chart here would just mean unreadable text on white. */
+  --viz-other: #cfd3e5;
+  --viz-seq-100: #f5f4ff;
+  --viz-seq-250: #d2cefd;
+  --viz-seq-400: #9184d9;
+  --viz-seq-550: #5d5294;
+  --viz-seq-700: #2b2741;
 
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #eef0fa;
+  --foreground: #23252d;
+  --card: #fafbfe;
+  --card-foreground: #23252d;
+  --popover: #fafbfe;
+  --popover-foreground: #23252d;
+  --primary: #9184d9;
+  --primary-foreground: #fafbfe;
+  --secondary: #e4e7f5;
+  --secondary-foreground: #292b31;
+  --muted: #f3f5fe;
+  --muted-foreground: #75798c;
+  --accent: #e7e5fe;
+  --accent-foreground: #423a6a;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --border: color-mix(in srgb, #23252d 14%, transparent);
+  --input: color-mix(in srgb, #23252d 14%, transparent);
+  --ring: #9184d9;
+  --chart-1: #9184d9;
+  --chart-2: #b5abfc;
+  --chart-3: #796cbf;
+  --chart-4: #5d5294;
+  --chart-5: #423a6a;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --elev-sm: 0 1px 2px color-mix(in srgb, #23252d 10%, transparent);
+  --elev-md: 0 4px 14px color-mix(in srgb, #23252d 12%, transparent);
+  --elev-lg: 0 16px 36px color-mix(in srgb, #23252d 16%, transparent);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --viz-surface: #232532;
+  --viz-text-primary: #e9e9ed;
+  --viz-text-secondary: #cfd3e5;
+  --viz-text-muted: #9397ab;
+  --viz-grid: color-mix(in srgb, #e9e9ed 10%, transparent);
+  --viz-baseline: color-mix(in srgb, #e9e9ed 20%, transparent);
+  --viz-series-1: #3987e5;
+  --viz-series-2: #d95926;
+  --viz-series-3: #199e70;
+  --viz-series-4: #c98500;
+  --viz-other: #595d6c;
+  --viz-seq-100: #423a6a;
+  --viz-seq-250: #5d5294;
+  --viz-seq-400: #9184d9;
+  --viz-seq-550: #b5abfc;
+  --viz-seq-700: #e7e5fe;
+
+  --background: #161826;
+  --foreground: #e9e9ed;
+  --card: #232532;
+  --card-foreground: #e9e9ed;
+  --popover: #232532;
+  --popover-foreground: #e9e9ed;
+  --primary: #9184d9;
+  --primary-foreground: #161826;
+  --secondary: #3f424d;
+  --secondary-foreground: #f3f5fe;
+  --muted: #292b31;
+  --muted-foreground: #9397ab;
+  --accent: #423a6a;
+  --accent-foreground: #f5f4ff;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: color-mix(in srgb, #e9e9ed 16%, transparent);
+  --input: color-mix(in srgb, #e9e9ed 16%, transparent);
+  --ring: #9184d9;
+  --chart-1: #9184d9;
+  --chart-2: #b5abfc;
+  --chart-3: #796cbf;
+  --chart-4: #d2cefd;
+  --chart-5: #5d5294;
+  --elev-sm: 0 0 0 1px #3f424d;
+  --elev-md: 0 0 0 1px #595d6c, 0 6px 18px rgba(0, 0, 0, 0.55);
+  --elev-lg: 0 0 0 1px #9397ab, 0 16px 40px rgba(0, 0, 0, 0.65);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+/* Nocturne's signature: rules fade to transparent at both ends instead of
+   stopping cleanly — a hairline that's a row-level background, not a border,
+   so the fade spans the row rather than being clipped per-cell. */
+.fade-rule {
+  background: linear-gradient(
+      to right,
+      transparent,
+      var(--border) 48px,
+      var(--border) calc(100% - 48px),
+      transparent
+    )
+    no-repeat bottom / 100% 1px;
 }
 
 @layer base {

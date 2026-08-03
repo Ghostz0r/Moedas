@@ -1,20 +1,35 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { formatAmountCents } from "@/lib/format";
+import { formatAmountCents, formatDate } from "@/lib/format";
 import {
   balancesByAccount,
   balanceTrend,
   categoryMonthlyTrend,
   categoryTotals,
+  detectRecurring,
   lastNMonthKeys,
   monthlyIncomeExpense,
+  spendByCategoryId,
+  type RecurringTx,
   type Tx,
 } from "@/lib/analytics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   BalanceAreaChart,
-  CategoryBarChart,
   CategoryStackedChart,
+  DistributionBar,
+  ExpenseTrendChart,
   KpiTile,
   TrendLineChart,
 } from "./charts";
@@ -23,18 +38,41 @@ export default async function DashboardPage() {
   const current = await requireHousehold();
   const supabase = await createClient();
 
-  const [{ data: accounts }, { data: rows }] = await Promise.all([
-    supabase
-      .from("accounts")
-      .select("id, name")
-      .eq("household_id", current.householdId)
-      .order("name"),
-    supabase
-      .from("transactions")
-      .select("account_id, amount_cents, date, categories(name), transaction_splits(amount_cents, categories(name))")
-      .eq("household_id", current.householdId)
-      .order("date"),
-  ]);
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+
+  const [{ data: accounts }, { data: rows }, { data: categories }, { data: budgets }, { data: goals }] =
+    await Promise.all([
+      supabase
+        .from("accounts")
+        .select("id, name")
+        .eq("household_id", current.householdId)
+        .order("name"),
+      supabase
+        .from("transactions")
+        .select(
+          "account_id, category_id, amount_cents, date, description, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
+        )
+        .eq("household_id", current.householdId)
+        .order("date"),
+      supabase
+        .from("categories")
+        .select("id, name")
+        .eq("household_id", current.householdId)
+        .eq("type", "expense")
+        .order("name"),
+      supabase
+        .from("budgets")
+        .select("id, category_id, amount_planned_cents")
+        .eq("household_id", current.householdId)
+        .eq("month", monthStart),
+      supabase
+        .from("savings_goals")
+        .select("id, name, target_amount_cents, current_amount_cents")
+        .eq("household_id", current.householdId)
+        .order("created_at", { ascending: true })
+        .limit(3),
+    ]);
 
   // Transaction-level totals (balances, income/expense flow) always use the
   // transaction's own amount — splitting only changes how a transaction's
@@ -83,6 +121,8 @@ export default async function DashboardPage() {
   const lastFlow = flows[flows.length - 2];
   const netThisMonth = thisFlow.income - thisFlow.expenses;
   const netLastMonth = lastFlow.income - lastFlow.expenses;
+  const savingsRate = thisFlow.income > 0 ? (netThisMonth / thisFlow.income) * 100 : 0;
+  const lastSavingsRate = lastFlow.income > 0 ? (netLastMonth / lastFlow.income) * 100 : 0;
 
   // `higherIsBetter` flips the color rule: a rise in income/savings is good,
   // but a rise in expenses is bad — same math, opposite verdict.
@@ -107,11 +147,49 @@ export default async function DashboardPage() {
   const categorySpend = categoryTotals(monthExpenses);
   const categoryTrend = categoryMonthlyTrend(categoryRows, months6);
 
+  // Budget-vs-actual for the current month, split-aware.
+  const spentByCategoryIdMap = spendByCategoryId(
+    (rows ?? [])
+      .filter((r) => r.date.slice(0, 7) === currentMonthKey)
+      .map((r) => ({
+        category_id: r.category_id,
+        amount_cents: r.amount_cents,
+        transaction_splits: r.transaction_splits as { category_id: string; amount_cents: number }[] | null,
+      })),
+  );
+
+  // Recent transactions — most recent 8, from the already-fetched full set.
+  const recentTransactions = [...(rows ?? [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+
+  // "Contas a pagar" — recurring expenses due soon, estimated as last
+  // charge + ~1 month, computed straight from history (no separate table).
+  const recurringTx: RecurringTx[] = (rows ?? []).map((row) => ({
+    date: row.date,
+    amount_cents: row.amount_cents,
+    description: row.description,
+    categoryName: (row.categories as unknown as { name: string } | null)?.name ?? null,
+  }));
+  const upcomingBills = detectRecurring(recurringTx, months6)
+    .map((r) => {
+      const next = new Date(r.lastDate);
+      next.setMonth(next.getMonth() + 1);
+      return { ...r, nextDate: next.toISOString().slice(0, 10) };
+    })
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
+    .slice(0, 5);
+
+  const dateKicker = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(now);
+
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-zinc-900">{current.householdName}</h1>
-        <p className="mt-1 text-sm text-zinc-500">Resumo financeiro</p>
+      <div className="flex items-end justify-between">
+        <div>
+          <h6 className="mb-1 text-primary">{dateKicker.charAt(0).toUpperCase() + dateKicker.slice(1)}</h6>
+          <h1 className="m-0 text-foreground">{current.householdName}</h1>
+        </div>
+        <Button asChild>
+          <Link href="/transacoes">+ Adicionar transação</Link>
+        </Button>
       </div>
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -127,10 +205,208 @@ export default async function DashboardPage() {
           delta={delta(thisFlow.expenses, lastFlow.expenses, false)}
         />
         <KpiTile
-          label="Poupança líquida (mês)"
-          value={formatAmountCents(netThisMonth)}
-          delta={delta(netThisMonth, netLastMonth, true)}
+          label="Taxa de poupança"
+          value={`${Math.round(savingsRate)}%`}
+          delta={delta(savingsRate, lastSavingsRate, true)}
         />
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Tendência de despesas — 6 meses</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ExpenseTrendChart data={flows.slice(-6)} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Distribuição de despesas (mês atual)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DistributionBar data={categorySpend} />
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-[1.7fr_1fr] lg:items-start">
+        <div className="flex flex-col gap-8">
+          <div>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h3 className="m-0">Despesas por categoria</h3>
+              <Link href="/orcamentos" className="text-sm">
+                Ver orçamentos →
+              </Link>
+            </div>
+            <Card size="sm">
+              <CardContent className="p-0">
+                {budgets?.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Orçamento</TableHead>
+                        <TableHead>Gasto</TableHead>
+                        <TableHead>Restante</TableHead>
+                        <TableHead>Estado</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {budgets.map((budget) => {
+                        const category = categories?.find((c) => c.id === budget.category_id);
+                        const spent = spentByCategoryIdMap.get(budget.category_id) ?? 0;
+                        const remaining = budget.amount_planned_cents - spent;
+                        const ratio = budget.amount_planned_cents > 0 ? spent / budget.amount_planned_cents : 0;
+                        return (
+                          <TableRow key={budget.id}>
+                            <TableCell>{category?.name ?? "—"}</TableCell>
+                            <TableCell>{formatAmountCents(budget.amount_planned_cents)}</TableCell>
+                            <TableCell>{formatAmountCents(spent)}</TableCell>
+                            <TableCell className={remaining < 0 ? "text-red-600" : ""}>
+                              {formatAmountCents(remaining)}
+                            </TableCell>
+                            <TableCell>
+                              {ratio >= 1 ? (
+                                <Badge variant="destructive">Excedido</Badge>
+                              ) : ratio >= 0.85 ? (
+                                <Badge variant="secondary">Perto do limite</Badge>
+                              ) : (
+                                <Badge variant="outline">Dentro do previsto</Badge>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="p-4 text-sm text-muted-foreground">
+                    Ainda não definiu orçamentos este mês.{" "}
+                    <Link href="/orcamentos" className="underline">
+                      Definir agora →
+                    </Link>
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h3 className="m-0">Transações recentes</h3>
+              <Link href="/transacoes" className="text-sm">
+                Ver tudo →
+              </Link>
+            </div>
+            <Card size="sm">
+              <CardContent className="p-0">
+                {recentTransactions.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Data</TableHead>
+                        <TableHead>Descrição</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Conta</TableHead>
+                        <TableHead className="text-right">Montante</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentTransactions.map((tx, i) => {
+                        const account = tx.accounts as unknown as { name: string } | null;
+                        const category = tx.categories as unknown as { name: string } | null;
+                        return (
+                          <TableRow key={i}>
+                            <TableCell>{formatDate(tx.date)}</TableCell>
+                            <TableCell>{tx.description || category?.name || "—"}</TableCell>
+                            <TableCell className="text-muted-foreground">{category?.name ?? "—"}</TableCell>
+                            <TableCell className="text-muted-foreground">{account?.name}</TableCell>
+                            <TableCell
+                              className={`text-right ${tx.amount_cents < 0 ? "text-red-600" : "text-emerald-600"}`}
+                            >
+                              {formatAmountCents(tx.amount_cents)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="p-4 text-sm text-muted-foreground">Ainda não há transações.</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-8">
+          <div>
+            <h3 className="mb-3">Contas a pagar</h3>
+            <Card size="sm">
+              <CardContent className="p-0">
+                {upcomingBills.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Conta</TableHead>
+                        <TableHead>Previsto</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {upcomingBills.map((bill) => (
+                        <TableRow key={bill.key}>
+                          <TableCell>
+                            {bill.description} — {formatAmountCents(bill.averageAmountCents)}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{formatDate(bill.nextDate)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="p-4 text-sm text-muted-foreground">
+                    Sem despesas recorrentes detetadas — precisa de pelo menos 3 meses de histórico.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div>
+            <h3 className="mb-3">Objetivos de poupança</h3>
+            <Card size="sm">
+              <CardContent className="flex flex-col gap-4">
+                {goals?.length ? (
+                  goals.map((goal) => {
+                    const ratio = goal.target_amount_cents > 0 ? goal.current_amount_cents / goal.target_amount_cents : 0;
+                    return (
+                      <div key={goal.id}>
+                        <div className="mb-1.5 flex justify-between text-[13px]">
+                          <span className="font-medium text-foreground">{goal.name}</span>
+                          <span className="text-muted-foreground">
+                            {formatAmountCents(goal.current_amount_cents)} / {formatAmountCents(goal.target_amount_cents)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${Math.min(100, ratio * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-sm text-muted-foreground">Ainda não tem objetivos.</p>
+                )}
+                <Button asChild variant="ghost" size="sm" className="self-start">
+                  <Link href="/objetivos">+ Novo objetivo</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
@@ -153,16 +429,7 @@ export default async function DashboardPage() {
         </Card>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Gastos por categoria (mês atual)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CategoryBarChart data={categorySpend} />
-          </CardContent>
-        </Card>
-
+      <section>
         <Card>
           <CardHeader>
             <CardTitle>Categorias ao longo do tempo (6 meses)</CardTitle>
@@ -174,20 +441,20 @@ export default async function DashboardPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-sm font-medium text-zinc-700">Saldo por conta</h2>
+        <h3 className="mb-3">Saldo por conta</h3>
         <Card size="sm">
           <CardContent className="divide-y divide-border">
             {accounts?.length ? (
               accounts.map((account) => (
                 <div key={account.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
-                  <span className="text-sm text-zinc-900">{account.name}</span>
-                  <span className="text-sm font-medium text-zinc-900">
+                  <span className="text-sm text-foreground">{account.name}</span>
+                  <span className="text-sm font-medium text-foreground">
                     {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
                   </span>
                 </div>
               ))
             ) : (
-              <p className="text-sm text-zinc-400">Ainda não tem contas.</p>
+              <p className="text-sm text-muted-foreground">Ainda não tem contas.</p>
             )}
           </CardContent>
         </Card>

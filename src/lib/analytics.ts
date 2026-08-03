@@ -13,6 +13,31 @@ export type Tx = {
   categoryName: string | null;
 };
 
+export type SplitAwareTx = {
+  category_id: string | null;
+  amount_cents: number;
+  transaction_splits?: { category_id: string; amount_cents: number }[] | null;
+};
+
+// Splits take priority over the transaction's own category_id — a split
+// transaction's total counts toward each of its split categories instead.
+// Shared by the dashboard and orçamentos pages so both agree on what "spend
+// by category" means once a transaction has been split.
+export function spendByCategoryId(rows: SplitAwareTx[]): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const tx of rows) {
+    if (tx.amount_cents >= 0) continue;
+    if (tx.transaction_splits?.length) {
+      for (const split of tx.transaction_splits) {
+        totals.set(split.category_id, (totals.get(split.category_id) ?? 0) + -split.amount_cents);
+      }
+    } else if (tx.category_id) {
+      totals.set(tx.category_id, (totals.get(tx.category_id) ?? 0) + -tx.amount_cents);
+    }
+  }
+  return totals;
+}
+
 function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
