@@ -299,10 +299,15 @@ export function KpiTile({
   label,
   value,
   delta,
+  valueTone,
 }: {
   label: string;
   value: string;
   delta?: { text: string; tone: "good" | "bad" | "neutral" };
+  // Flags the headline value itself (not just the delta) — e.g. spending
+  // ratio at or past 100% needs to read as a warning at a glance, not just
+  // via the smaller month-over-month line underneath.
+  valueTone?: "good" | "bad" | "neutral";
 }) {
   const toneClass =
     delta?.tone === "good"
@@ -310,11 +315,12 @@ export function KpiTile({
       : delta?.tone === "bad"
         ? "text-red-600"
         : "text-muted-foreground";
+  const valueClass = valueTone === "bad" ? "text-red-600" : "text-foreground";
   return (
     <Card>
       <CardContent>
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl font-semibold text-foreground">{value}</p>
+        <p className={cn("mt-1 text-2xl font-semibold", valueClass)}>{value}</p>
         {delta && <p className={cn("mt-1 text-xs", toneClass)}>{delta.text}</p>}
       </CardContent>
     </Card>

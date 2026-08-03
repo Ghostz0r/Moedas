@@ -124,6 +124,11 @@ export default async function DashboardPage() {
   const savingsRate = thisFlow.income > 0 ? (netThisMonth / thisFlow.income) * 100 : 0;
   const lastSavingsRate = lastFlow.income > 0 ? (netLastMonth / lastFlow.income) * 100 : 0;
 
+  // The flip side of "taxa de poupança": what share of income went out the
+  // door. >=100% means spending more than came in this month.
+  const expenseRatio = thisFlow.income > 0 ? (thisFlow.expenses / thisFlow.income) * 100 : thisFlow.expenses > 0 ? Infinity : 0;
+  const lastExpenseRatio = lastFlow.income > 0 ? (lastFlow.expenses / lastFlow.income) * 100 : lastFlow.expenses > 0 ? Infinity : 0;
+
   // `higherIsBetter` flips the color rule: a rise in income/savings is good,
   // but a rise in expenses is bad — same math, opposite verdict.
   function delta(
@@ -132,6 +137,9 @@ export default async function DashboardPage() {
     higherIsBetter: boolean,
   ): { text: string; tone: "good" | "bad" | "neutral" } {
     if (previous === 0 && curr === 0) return { text: "Sem variação", tone: "neutral" };
+    if (!Number.isFinite(curr) || !Number.isFinite(previous)) {
+      return { text: "Sem receitas este período", tone: "neutral" };
+    }
     const diff = curr - previous;
     const pct = previous !== 0 ? Math.round((diff / Math.abs(previous)) * 100) : 100;
     const sign = diff >= 0 ? "+" : "";
@@ -192,7 +200,7 @@ export default async function DashboardPage() {
         </Button>
       </div>
 
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <KpiTile label="Saldo total" value={formatAmountCents(totalBalance)} />
         <KpiTile
           label="Receitas (mês)"
@@ -203,6 +211,12 @@ export default async function DashboardPage() {
           label="Despesas (mês)"
           value={formatAmountCents(thisFlow.expenses)}
           delta={delta(thisFlow.expenses, lastFlow.expenses, false)}
+        />
+        <KpiTile
+          label="Despesas vs. receitas"
+          value={Number.isFinite(expenseRatio) ? `${Math.round(expenseRatio)}%` : "—"}
+          delta={delta(expenseRatio, lastExpenseRatio, false)}
+          valueTone={!Number.isFinite(expenseRatio) || expenseRatio >= 100 ? "bad" : "neutral"}
         />
         <KpiTile
           label="Taxa de poupança"
@@ -230,8 +244,8 @@ export default async function DashboardPage() {
         </Card>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-[1.7fr_1fr] lg:items-start">
-        <div className="flex flex-col gap-8">
+      <section className="grid min-w-0 gap-6 lg:grid-cols-[1.7fr_1fr] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-8">
           <div>
             <div className="mb-3 flex items-baseline justify-between">
               <h3 className="m-0">Despesas por categoria</h3>
@@ -340,7 +354,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-8">
+        <div className="flex min-w-0 flex-col gap-8">
           <div>
             <h3 className="mb-3">Contas a pagar</h3>
             <Card size="sm">

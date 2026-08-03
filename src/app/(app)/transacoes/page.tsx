@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
@@ -17,40 +18,167 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export default async function TransacoesPage() {
+const PAGE_SIZE = 50;
+
+type SearchParams = {
+  q?: string;
+  conta?: string;
+  categoria?: string;
+  tipo?: string;
+  de?: string;
+  ate?: string;
+  pagina?: string;
+};
+
+export default async function TransacoesPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const rawFilters = await searchParams;
+  // Radix Select submits a real value even for the "Todas"/"Todos" option
+  // (it can't submit an empty string), so treat that sentinel as "no filter".
+  const filters: SearchParams = Object.fromEntries(
+    Object.entries(rawFilters).filter(([, v]) => v && v !== "__all__"),
+  );
   const current = await requireHousehold();
   const supabase = await createClient();
 
-  const [{ data: transactions }, { data: accounts }, { data: categories }] =
-    await Promise.all([
-      supabase
-        .from("transactions")
-        .select(
-          "id, date, amount_cents, description, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
-        )
-        .eq("household_id", current.householdId)
-        .order("date", { ascending: false })
-        .limit(50),
-      supabase
-        .from("accounts")
-        .select("id, name")
-        .eq("household_id", current.householdId)
-        .order("name"),
-      supabase
-        .from("categories")
-        .select("id, name, type")
-        .eq("household_id", current.householdId)
-        .order("name"),
-    ]);
+  const page = Math.max(1, Number(filters.pagina) || 1);
+  const offset = (page - 1) * PAGE_SIZE;
+
+  let query = supabase
+    .from("transactions")
+    .select(
+      "id, date, amount_cents, description, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
+      { count: "exact" },
+    )
+    .eq("household_id", current.householdId);
+
+  if (filters.q) query = query.ilike("description", `%${filters.q}%`);
+  if (filters.conta) query = query.eq("account_id", filters.conta);
+  if (filters.categoria) query = query.eq("category_id", filters.categoria);
+  if (filters.tipo === "despesa") query = query.lt("amount_cents", 0);
+  if (filters.tipo === "receita") query = query.gte("amount_cents", 0);
+  if (filters.de) query = query.gte("date", filters.de);
+  if (filters.ate) query = query.lte("date", filters.ate);
+
+  const [{ data: transactions, count }, { data: accounts }, { data: categories }] = await Promise.all([
+    query.order("date", { ascending: false }).range(offset, offset + PAGE_SIZE - 1),
+    supabase
+      .from("accounts")
+      .select("id, name")
+      .eq("household_id", current.householdId)
+      .order("name"),
+    supabase
+      .from("categories")
+      .select("id, name, type")
+      .eq("household_id", current.householdId)
+      .order("name"),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const hasFilters = Boolean(filters.q || filters.conta || filters.categoria || filters.tipo || filters.de || filters.ate);
+
+  const exportParams = new URLSearchParams();
+  if (filters.q) exportParams.set("q", filters.q);
+  if (filters.conta) exportParams.set("conta", filters.conta);
+  if (filters.categoria) exportParams.set("categoria", filters.categoria);
+  if (filters.tipo) exportParams.set("tipo", filters.tipo);
+  if (filters.de) exportParams.set("de", filters.de);
+  if (filters.ate) exportParams.set("ate", filters.ate);
+  const exportHref = `/api/export/transacoes${exportParams.toString() ? `?${exportParams.toString()}` : ""}`;
+
+  function pageHref(targetPage: number): string {
+    const params = new URLSearchParams(exportParams);
+    if (targetPage > 1) params.set("pagina", String(targetPage));
+    const qs = params.toString();
+    return `/transacoes${qs ? `?${qs}` : ""}`;
+  }
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-foreground">Transações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Últimos 50 movimentos do agregado.
-        </p>
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">Transações</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {count ?? 0} movimento(s){hasFilters ? " (filtrados)" : " do agregado"}.
+          </p>
+        </div>
+        <Button asChild variant="outline">
+          <a href={exportHref}>Exportar CSV</a>
+        </Button>
       </div>
+
+      <Card size="sm">
+        <CardContent>
+          <form method="get" className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 160 }}>
+              <Label htmlFor="q">Descrição</Label>
+              <Input id="q" name="q" defaultValue={filters.q ?? ""} placeholder="Pesquisar..." />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="conta">Conta</Label>
+              <Select name="conta" defaultValue={filters.conta ?? "__all__"}>
+                <SelectTrigger id="conta" className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas</SelectItem>
+                  {accounts?.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="categoria">Categoria</Label>
+              <Select name="categoria" defaultValue={filters.categoria ?? "__all__"}>
+                <SelectTrigger id="categoria" className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas</SelectItem>
+                  {categories?.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="tipo">Tipo</Label>
+              <Select name="tipo" defaultValue={filters.tipo ?? "__all__"}>
+                <SelectTrigger id="tipo" className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todos</SelectItem>
+                  <SelectItem value="despesa">Despesa</SelectItem>
+                  <SelectItem value="receita">Receita</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="de">De</Label>
+              <Input id="de" type="date" name="de" defaultValue={filters.de ?? ""} className="w-36" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ate">Até</Label>
+              <Input id="ate" type="date" name="ate" defaultValue={filters.ate ?? ""} className="w-36" />
+            </div>
+            <Button type="submit">Filtrar</Button>
+            {hasFilters && (
+              <Button asChild variant="ghost">
+                <Link href="/transacoes">Limpar</Link>
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
 
       <Card size="sm">
         <CardContent className="divide-y divide-border">
@@ -122,10 +250,32 @@ export default async function TransacoesPage() {
               );
             })
           ) : (
-            <p className="py-2 text-sm text-muted-foreground">Ainda não há transações.</p>
+            <p className="py-2 text-sm text-muted-foreground">
+              {hasFilters ? "Sem transações para estes filtros." : "Ainda não há transações."}
+            </p>
           )}
         </CardContent>
       </Card>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            Página {page} de {totalPages}
+          </span>
+          <div className="flex gap-1">
+            {page > 1 && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={pageHref(page - 1)}>← Anterior</Link>
+              </Button>
+            )}
+            {page < totalPages && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={pageHref(page + 1)}>Seguinte →</Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <Card className="max-w-md">
         <CardHeader>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, Menu } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { signOut } from "@/lib/actions/household";
@@ -11,6 +11,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -47,10 +48,12 @@ export default async function AppLayout({
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-8">
             <span className="text-lg font-semibold text-foreground">Moedas</span>
-            <nav className="flex items-center gap-1 text-sm">
+
+            {/* Desktop nav — hidden below lg, replaced by the hamburger menu. */}
+            <nav className="hidden items-center gap-1 text-sm lg:flex">
               {NAV_LINKS.map((link) => (
                 <Button key={link.href} asChild variant="ghost" size="sm" className="text-muted-foreground">
                   <Link href={link.href}>{link.label}</Link>
@@ -72,7 +75,8 @@ export default async function AppLayout({
               </DropdownMenu>
             </nav>
           </div>
-          <div className="flex items-center gap-3">
+
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative text-muted-foreground">
@@ -99,16 +103,38 @@ export default async function AppLayout({
               </DropdownMenuContent>
             </DropdownMenu>
             <ThemeToggle />
-            <span className="text-sm text-muted-foreground">{current.userEmail}</span>
+            <span className="hidden text-sm text-muted-foreground md:inline">{current.userEmail}</span>
             <form action={signOut}>
               <Button type="submit" variant="outline" size="sm">
                 Sair
               </Button>
             </form>
+
+            {/* Mobile menu — every link, collapsed behind a hamburger below lg. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="text-muted-foreground lg:hidden">
+                  <Menu className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {NAV_LINKS.map((link) => (
+                  <DropdownMenuItem key={link.href} asChild>
+                    <Link href={link.href}>{link.label}</Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                {SETTINGS_LINKS.map((link) => (
+                  <DropdownMenuItem key={link.href} asChild>
+                    <Link href={link.href}>{link.label}</Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         {children}
       </main>
     </div>
