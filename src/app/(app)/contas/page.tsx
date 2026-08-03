@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createAccount, deleteAccount } from "@/lib/actions/accounts";
 import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
+import { formatAmountCents } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,22 @@ export default async function ContasPage() {
   const current = await requireHousehold();
   const supabase = await createClient();
 
-  const { data: accounts } = await supabase
-    .from("accounts")
-    .select("id, name, type, source")
-    .eq("household_id", current.householdId)
-    .order("created_at", { ascending: true });
+  const [{ data: accounts }, { data: transactions }] = await Promise.all([
+    supabase
+      .from("accounts")
+      .select("id, name, type, source")
+      .eq("household_id", current.householdId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("transactions")
+      .select("account_id, amount_cents")
+      .eq("household_id", current.householdId),
+  ]);
+
+  const balanceByAccount = new Map<string, number>();
+  for (const tx of transactions ?? []) {
+    balanceByAccount.set(tx.account_id, (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents);
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -53,12 +65,17 @@ export default async function ContasPage() {
                     </Badge>
                   </div>
                 </div>
-                <form action={deleteAccount}>
-                  <input type="hidden" name="accountId" value={account.id} />
-                  <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
-                    Eliminar
-                  </Button>
-                </form>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-medium text-foreground">
+                    {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
+                  </span>
+                  <form action={deleteAccount}>
+                    <input type="hidden" name="accountId" value={account.id} />
+                    <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                      Eliminar
+                    </Button>
+                  </form>
+                </div>
               </div>
             ))
           ) : (

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireHousehold } from "@/lib/household";
 import { inviteMember, removeMember } from "@/lib/actions/household";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +15,19 @@ export default async function MembrosPage() {
     .from("household_members")
     .select("user_id, role, created_at")
     .eq("household_id", current.householdId);
+
+  // household_members only stores user_id — resolve display emails via the
+  // admin API (small household, so per-member lookups are fine).
+  const admin = createAdminClient();
+  const membersWithEmail = await Promise.all(
+    (members ?? []).map(async (member) => {
+      if (member.user_id === current.userId) {
+        return { ...member, email: current.userEmail };
+      }
+      const { data } = await admin.auth.admin.getUserById(member.user_id);
+      return { ...member, email: data.user?.email ?? member.user_id };
+    }),
+  );
 
   const { data: pendingInvites } =
     current.role === "owner"
@@ -38,15 +52,13 @@ export default async function MembrosPage() {
           <CardTitle className="text-sm font-medium">Membros atuais</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-border">
-          {members?.map((member) => (
+          {membersWithEmail.map((member) => (
             <div
               key={member.user_id}
               className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
             >
               <div className="flex items-center gap-2 text-sm">
-                <span className="font-medium text-foreground">
-                  {member.user_id === current.userId ? current.userEmail : member.user_id}
-                </span>
+                <span className="font-medium text-foreground">{member.email}</span>
                 <Badge variant={member.role === "owner" ? "default" : "secondary"}>
                   {member.role === "owner" ? "proprietário" : "membro"}
                 </Badge>

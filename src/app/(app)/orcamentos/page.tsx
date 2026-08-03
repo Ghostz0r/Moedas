@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setBudget, deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
@@ -23,21 +24,40 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-function currentMonth(): { key: string; start: string; end: string } {
+// `param` is a "YYYY-MM" query string (?mes=2026-07); falls back to the
+// current month when absent or malformed.
+function resolveMonth(param?: string) {
   const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const valid = param && /^\d{4}-\d{2}$/.test(param);
+  const year = valid ? Number(param!.slice(0, 4)) : now.getFullYear();
+  const monthIndex = valid ? Number(param!.slice(5, 7)) - 1 : now.getMonth();
+
+  const start = new Date(year, monthIndex, 1);
+  const end = new Date(year, monthIndex + 1, 1);
+  const prev = new Date(year, monthIndex - 1, 1);
+  const next = new Date(year, monthIndex + 1, 1);
+  const isCurrent = year === now.getFullYear() && monthIndex === now.getMonth();
+  const param2 = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
   return {
     key: start.toISOString().slice(0, 10),
     start: start.toISOString().slice(0, 10),
     end: end.toISOString().slice(0, 10),
+    prevParam: param2(prev),
+    nextParam: param2(next),
+    isCurrent,
   };
 }
 
-export default async function OrcamentosPage() {
+export default async function OrcamentosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string }>;
+}) {
+  const { mes } = await searchParams;
   const current = await requireHousehold();
   const supabase = await createClient();
-  const month = currentMonth();
+  const month = resolveMonth(mes);
 
   const [{ data: categories }, { data: budgets }, { data: monthExpenses }, { data: recentTx }] =
     await Promise.all([
@@ -88,9 +108,24 @@ export default async function OrcamentosPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-foreground">Orçamentos</h1>
-        <p className="mt-1 text-sm text-muted-foreground capitalize">{monthLabel}</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">Orçamentos</h1>
+          <p className="mt-1 text-sm text-muted-foreground capitalize">{monthLabel}</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/orcamentos?mes=${month.prevParam}`}>← Anterior</Link>
+          </Button>
+          {!month.isCurrent && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/orcamentos">Mês atual</Link>
+            </Button>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/orcamentos?mes=${month.nextParam}`}>Seguinte →</Link>
+          </Button>
+        </div>
       </div>
 
       <Card size="sm">
