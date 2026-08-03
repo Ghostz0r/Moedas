@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
+import { matchCategoryRule, type CategoryRule } from "@/lib/categoryRules";
 import {
   startAuthorization,
   exchangeCode,
@@ -59,6 +60,7 @@ function mapTransaction(
   householdId: string,
   accountId: string,
   tx: EnablebankingTransaction,
+  rules: CategoryRule[],
 ) {
   const date = tx.booking_date ?? tx.transaction_date ?? tx.value_date;
   if (!date) return null;
@@ -72,6 +74,7 @@ function mapTransaction(
   return {
     household_id: householdId,
     account_id: accountId,
+    category_id: matchCategoryRule(description, rules),
     date,
     amount_cents: amountCents,
     currency: tx.transaction_amount.currency,
@@ -88,6 +91,17 @@ async function upsertAccountsAndTransactions(
   accounts: EnablebankingAccount[],
 ) {
   const supabase = await createClient();
+
+  const { data: ruleRows } = await supabase
+    .from("category_rules")
+    .select("pattern, match_type, category_id")
+    .eq("household_id", householdId)
+    .order("created_at", { ascending: true });
+  const rules: CategoryRule[] = (ruleRows ?? []).map((r) => ({
+    pattern: r.pattern,
+    matchType: r.match_type as CategoryRule["matchType"],
+    categoryId: r.category_id,
+  }));
 
   for (const account of accounts) {
     const { data: localAccount, error: accountError } = await supabase
@@ -115,7 +129,7 @@ async function upsertAccountsAndTransactions(
     const transactions = await getTransactions(account.uid, dateFrom);
 
     const rows = transactions
-      .map((tx) => mapTransaction(householdId, localAccount.id, tx))
+      .map((tx) => mapTransaction(householdId, localAccount.id, tx, rules))
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
     if (rows.length > 0) {

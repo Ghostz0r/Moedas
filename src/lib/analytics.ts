@@ -161,3 +161,92 @@ export function categoryMonthlyTrend(
 
   return { categories, months };
 }
+
+export type RecurringTx = {
+  date: string;
+  amount_cents: number;
+  description: string | null;
+  categoryName: string | null;
+};
+
+export type RecurringCandidate = {
+  key: string;
+  description: string;
+  categoryName: string | null;
+  averageAmountCents: number;
+  occurrences: number;
+  lastDate: string;
+};
+
+// Groups expenses by a normalized description (strip digits/punctuation, so
+// "CONTINENTE LX 4521" and "Continente Lx 8830" collapse to the same key)
+// within the same account-less pool. A group that shows up in at least
+// `minOccurrences` distinct months is treated as a recurring expense —
+// purely computed from history, no separate table to keep in sync.
+function normalizeDescription(desc: string): string {
+  return desc
+    .toLowerCase()
+    .replace(/[0-9]+/g, "")
+    .replace(/[^\p{L}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function detectRecurring(
+  transactions: RecurringTx[],
+  monthKeys: string[],
+  minOccurrences = 3,
+): RecurringCandidate[] {
+  const monthSet = new Set(monthKeys);
+
+  type Group = {
+    amounts: number[];
+    months: Set<string>;
+    lastDate: string;
+    lastDescription: string;
+    categoryName: string | null;
+  };
+  const groups = new Map<string, Group>();
+
+  for (const tx of transactions) {
+    if (tx.amount_cents >= 0) continue;
+    const monthKey = tx.date.slice(0, 7);
+    if (!monthSet.has(monthKey)) continue;
+    const desc = (tx.description ?? "").trim();
+    if (!desc) continue;
+    const key = normalizeDescription(desc);
+    if (!key) continue;
+
+    const group = groups.get(key) ?? {
+      amounts: [],
+      months: new Set<string>(),
+      lastDate: tx.date,
+      lastDescription: desc,
+      categoryName: tx.categoryName,
+    };
+    group.amounts.push(-tx.amount_cents);
+    group.months.add(monthKey);
+    if (tx.date >= group.lastDate) {
+      group.lastDate = tx.date;
+      group.lastDescription = desc;
+    }
+    group.categoryName ??= tx.categoryName;
+    groups.set(key, group);
+  }
+
+  const candidates: RecurringCandidate[] = [];
+  for (const [key, group] of groups) {
+    if (group.months.size < minOccurrences) continue;
+    const avg = Math.round(group.amounts.reduce((sum, v) => sum + v, 0) / group.amounts.length);
+    candidates.push({
+      key,
+      description: group.lastDescription,
+      categoryName: group.categoryName,
+      averageAmountCents: -avg,
+      occurrences: group.months.size,
+      lastDate: group.lastDate,
+    });
+  }
+
+  return candidates.sort((a, b) => a.averageAmountCents - b.averageAmountCents);
+}

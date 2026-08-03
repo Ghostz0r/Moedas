@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
+import { matchCategoryRule, type CategoryRule } from "@/lib/categoryRules";
 
 export type ParsedImportRow = {
   date: string; // ISO yyyy-mm-dd
@@ -36,6 +37,17 @@ export async function importTransactions(
 
   const supabase = await createClient();
 
+  const { data: ruleRows } = await supabase
+    .from("category_rules")
+    .select("pattern, match_type, category_id")
+    .eq("household_id", current.householdId)
+    .order("created_at", { ascending: true });
+  const rules: CategoryRule[] = (ruleRows ?? []).map((r) => ({
+    pattern: r.pattern,
+    matchType: r.match_type as CategoryRule["matchType"],
+    categoryId: r.category_id,
+  }));
+
   const { data: batch, error: batchError } = await supabase
     .from("import_batches")
     .insert({
@@ -55,6 +67,7 @@ export async function importTransactions(
   const toInsert = rows.map((row) => ({
     household_id: current.householdId,
     account_id: accountId,
+    category_id: matchCategoryRule(row.description, rules),
     date: row.date,
     amount_cents: row.amountCents,
     description: row.description || null,
