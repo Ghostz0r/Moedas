@@ -28,6 +28,12 @@ export default async function AppLayout({
               <Link href="/definicoes/membros" className="hover:text-zinc-900">
                 Membros
               </Link>
+              <Link
+                href="/definicoes/ligacoes-bancarias"
+                className="hover:text-zinc-900"
+              >
+                Bancos
+              </Link>
             </nav>
           </div>
           <div className="flex items-center gap-4">

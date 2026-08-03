@@ -1,0 +1,192 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { requireHousehold } from "@/lib/household";
+import {
+  startAuthorization,
+  exchangeCode,
+  getSession,
+  getTransactions,
+  type EnablebankingAccount,
+  type EnablebankingTransaction,
+} from "@/lib/enablebanking/client";
+
+const CONSENT_DAYS = 90;
+
+export async function startBankConnection(formData: FormData) {
+  const current = await requireHousehold();
+  const aspspName = String(formData.get("aspspName") ?? "");
+  const aspspCountry = String(formData.get("aspspCountry") ?? "PT");
+
+  if (!aspspName) {
+    throw new Error("Selecione um banco.");
+  }
+
+  const supabase = await createClient();
+  const { data: connection, error } = await supabase
+    .from("bank_connections")
+    .insert({
+      household_id: current.householdId,
+      provider: "enablebanking",
+      institution_id: aspspName,
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (error || !connection) {
+    throw new Error("Não foi possível iniciar a ligação bancária.");
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const validUntil = new Date(
+    Date.now() + CONSENT_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const { url } = await startAuthorization({
+    aspsp: { name: aspspName, country: aspspCountry },
+    redirectUrl: `${siteUrl}/api/bank/callback`,
+    state: connection.id,
+    validUntil,
+  });
+
+  redirect(url);
+}
+
+function mapTransaction(
+  householdId: string,
+  accountId: string,
+  tx: EnablebankingTransaction,
+) {
+  const date = tx.booking_date ?? tx.transaction_date ?? tx.value_date;
+  if (!date) return null;
+
+  const amountAbs = Math.round(Number.parseFloat(tx.transaction_amount.amount) * 100);
+  const amountCents = tx.credit_debit_indicator === "DBIT" ? -amountAbs : amountAbs;
+  const description = tx.remittance_information?.join(" ") ?? null;
+  const externalId = tx.entry_reference ?? tx.transaction_id;
+  if (!externalId) return null;
+
+  return {
+    household_id: householdId,
+    account_id: accountId,
+    date,
+    amount_cents: amountCents,
+    currency: tx.transaction_amount.currency,
+    description,
+    raw_description: description,
+    source: "sync" as const,
+    external_transaction_id: externalId,
+  };
+}
+
+async function upsertAccountsAndTransactions(
+  householdId: string,
+  bankConnectionId: string,
+  accounts: EnablebankingAccount[],
+) {
+  const supabase = await createClient();
+
+  for (const account of accounts) {
+    const { data: localAccount, error: accountError } = await supabase
+      .from("accounts")
+      .upsert(
+        {
+          household_id: householdId,
+          bank_connection_id: bankConnectionId,
+          name: account.name ?? "Conta sincronizada",
+          type: "checking",
+          currency: account.currency,
+          source: "enablebanking",
+          external_account_id: account.identification_hash,
+        },
+        { onConflict: "household_id,external_account_id" },
+      )
+      .select("id")
+      .single();
+
+    if (accountError || !localAccount) continue;
+
+    const dateFrom = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const transactions = await getTransactions(account.uid, dateFrom);
+
+    const rows = transactions
+      .map((tx) => mapTransaction(householdId, localAccount.id, tx))
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    if (rows.length > 0) {
+      await supabase
+        .from("transactions")
+        .upsert(rows, {
+          onConflict: "account_id,external_transaction_id",
+          ignoreDuplicates: true,
+        });
+    }
+  }
+}
+
+// Called from the /api/bank/callback route handler after the bank redirects back.
+export async function handleAuthorizationCallback(
+  bankConnectionId: string,
+  code: string,
+) {
+  const current = await requireHousehold();
+  const supabase = await createClient();
+
+  const { data: connection } = await supabase
+    .from("bank_connections")
+    .select("id, household_id")
+    .eq("id", bankConnectionId)
+    .eq("household_id", current.householdId)
+    .single();
+
+  if (!connection) {
+    throw new Error("Ligação bancária desconhecida.");
+  }
+
+  const session = await exchangeCode(code);
+
+  await supabase
+    .from("bank_connections")
+    .update({
+      status: "active",
+      session_id: session.session_id,
+      consent_expires_at: session.access.valid_until,
+    })
+    .eq("id", bankConnectionId);
+
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts);
+
+  revalidatePath("/definicoes/ligacoes-bancarias");
+  revalidatePath("/contas");
+  revalidatePath("/transacoes");
+  revalidatePath("/dashboard");
+}
+
+export async function syncBankConnection(formData: FormData) {
+  const current = await requireHousehold();
+  const bankConnectionId = String(formData.get("bankConnectionId") ?? "");
+
+  const supabase = await createClient();
+  const { data: connection } = await supabase
+    .from("bank_connections")
+    .select("id, session_id, household_id")
+    .eq("id", bankConnectionId)
+    .eq("household_id", current.householdId)
+    .single();
+
+  if (!connection?.session_id) {
+    throw new Error("Ligação bancária inválida ou não autorizada.");
+  }
+
+  const session = await getSession(connection.session_id);
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts);
+
+  revalidatePath("/definicoes/ligacoes-bancarias");
+  revalidatePath("/transacoes");
+  revalidatePath("/dashboard");
+}
