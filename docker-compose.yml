@@ -9,6 +9,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
+    environment:
+      # Docker auto-sets HOSTNAME to the container ID, which Next's standalone
+      # server.js falls back to (`process.env.HOSTNAME || '0.0.0.0'`) for both
+      # binding *and* self-referential absolute URLs — leaking the container ID
+      # into every server-side redirect (login, invites, bank OAuth callback)
+      # unless explicitly overridden here.
+      - HOSTNAME=0.0.0.0
     env_file:
       - .env
     volumes:
