@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setDebtInfo } from "@/lib/actions/accounts";
+import { createPersonalDebt, recordPersonalDebtPayment, deletePersonalDebt } from "@/lib/actions/personalDebts";
 import { DEBT_ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 import { formatAmountCents } from "@/lib/format";
 import type { Debt } from "@/lib/debt";
@@ -8,13 +9,27 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PayoffSimulator } from "./PayoffSimulator";
+
+// PT-PT decimal display — `(cents / 100).toString()` would render "19.99"
+// (JS's fixed period), not the "19,99" the rest of the app uses.
+function centsToDecimalInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
 
 export default async function DividasPage() {
   const current = await requireHousehold();
   const supabase = await createClient();
 
-  const [{ data: accounts }, { data: transactions }] = await Promise.all([
+  const [{ data: accounts }, { data: transactions }, { data: personalDebts }] = await Promise.all([
     supabase
       .from("accounts")
       .select("id, name, type, interest_rate_bps, minimum_payment_cents")
@@ -25,6 +40,11 @@ export default async function DividasPage() {
       .from("transactions")
       .select("account_id, amount_cents")
       .eq("household_id", current.householdId),
+    supabase
+      .from("personal_debts")
+      .select("id, counterparty, direction, principal_cents, balance_cents, interest_rate_bps, minimum_payment_cents, notes, settled_at")
+      .eq("household_id", current.householdId)
+      .order("created_at", { ascending: false }),
   ]);
 
   const balanceByAccount = new Map<string, number>();
@@ -37,7 +57,10 @@ export default async function DividasPage() {
     balanceCents: Math.max(0, -(balanceByAccount.get(a.id) ?? 0)),
   }));
 
-  const readyDebts: Debt[] = debtAccounts
+  const weOwe = (personalDebts ?? []).filter((d) => d.direction === "devemos");
+  const owedToUs = (personalDebts ?? []).filter((d) => d.direction === "devem_nos");
+
+  const accountDebts: Debt[] = debtAccounts
     .filter((a) => a.interest_rate_bps != null && a.minimum_payment_cents != null && a.balanceCents > 0)
     .map((a) => ({
       id: a.id,
@@ -47,12 +70,25 @@ export default async function DividasPage() {
       minimumPaymentCents: a.minimum_payment_cents!,
     }));
 
+  const personalOwedDebts: Debt[] = weOwe
+    .filter((d) => d.balance_cents > 0)
+    .map((d) => ({
+      id: d.id,
+      name: d.counterparty,
+      balanceCents: d.balance_cents,
+      interestRateBps: d.interest_rate_bps,
+      minimumPaymentCents: d.minimum_payment_cents,
+    }));
+
+  const readyDebts = [...accountDebts, ...personalOwedDebts];
+
   return (
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Dívidas</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Cartões de crédito e empréstimos — defina a taxa de juro e o pagamento mínimo para simular a liquidação.
+          Cartões de crédito, empréstimos e dívidas pessoais — defina a taxa de juro e o pagamento mínimo para
+          simular a liquidação.
         </p>
       </div>
 
@@ -60,8 +96,8 @@ export default async function DividasPage() {
         <Card size="sm">
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              Sem contas de dívida. Crie uma conta do tipo &ldquo;Cartão de crédito&rdquo; ou &ldquo;Empréstimo&rdquo;
-              em Contas.
+              Sem contas de dívida bancárias. Crie uma conta do tipo &ldquo;Cartão de crédito&rdquo; ou
+              &ldquo;Empréstimo&rdquo; em Contas — ou registe uma dívida pessoal abaixo.
             </p>
           </CardContent>
         </Card>
@@ -89,7 +125,7 @@ export default async function DividasPage() {
                     <Input
                       id={`rate-${account.id}`}
                       name="interestRate"
-                      defaultValue={account.interest_rate_bps != null ? (account.interest_rate_bps / 100).toString() : ""}
+                      defaultValue={account.interest_rate_bps != null ? centsToDecimalInput(account.interest_rate_bps) : ""}
                       placeholder="19,99"
                       inputMode="decimal"
                       className="w-24"
@@ -103,7 +139,7 @@ export default async function DividasPage() {
                       id={`min-${account.id}`}
                       name="minimumPayment"
                       defaultValue={
-                        account.minimum_payment_cents != null ? (account.minimum_payment_cents / 100).toFixed(2).replace(".", ",") : ""
+                        account.minimum_payment_cents != null ? centsToDecimalInput(account.minimum_payment_cents) : ""
                       }
                       placeholder="0,00"
                       inputMode="decimal"
@@ -119,6 +155,108 @@ export default async function DividasPage() {
           </CardContent>
         </Card>
       )}
+
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Dívidas pessoais</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Dinheiro emprestado ou pedido emprestado a uma pessoa — sem conta bancária associada.
+          </p>
+        </CardHeader>
+        <CardContent className="divide-y divide-border">
+          {weOwe.length === 0 && owedToUs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Ainda não tem dívidas pessoais registadas.</p>
+          ) : (
+            [...weOwe, ...owedToUs].map((debt) => (
+              <div key={debt.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-foreground">{debt.counterparty}</p>
+                    <Badge variant={debt.direction === "devemos" ? "destructive" : "outline"}>
+                      {debt.direction === "devemos" ? "Devemos" : "Devem-nos"}
+                    </Badge>
+                    {debt.settled_at && <Badge variant="secondary">Liquidada</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {formatAmountCents(debt.balance_cents)} de {formatAmountCents(debt.principal_cents)}
+                    {debt.interest_rate_bps > 0 ? ` · ${centsToDecimalInput(debt.interest_rate_bps)}% ao ano` : ""}
+                    {debt.notes ? ` · ${debt.notes}` : ""}
+                  </p>
+                </div>
+                {!debt.settled_at && (
+                  <div className="flex items-end gap-2">
+                    <form action={recordPersonalDebtPayment} className="flex items-end gap-2">
+                      <input type="hidden" name="debtId" value={debt.id} />
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor={`pay-${debt.id}`} className="text-xs">
+                          Registar pagamento
+                        </Label>
+                        <Input id={`pay-${debt.id}`} name="amount" placeholder="0,00" inputMode="decimal" className="w-24" />
+                      </div>
+                      <Button type="submit" variant="outline" size="sm">
+                        Registar
+                      </Button>
+                    </form>
+                    <form action={deletePersonalDebt}>
+                      <input type="hidden" name="debtId" value={debt.id} />
+                      <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
+                        Eliminar
+                      </Button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="max-w-md">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Nova dívida pessoal</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={createPersonalDebt} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="counterparty">Pessoa</Label>
+              <Input id="counterparty" name="counterparty" required placeholder="ex.: João" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="direction">Direção</Label>
+              <Select name="direction" defaultValue="devemos">
+                <SelectTrigger id="direction" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="devemos">Nós devemos</SelectItem>
+                  <SelectItem value="devem_nos">Devem-nos a nós</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="principal">Valor</Label>
+              <Input id="principal" name="principal" required inputMode="decimal" placeholder="0,00" className="w-32" />
+            </div>
+            <div className="flex gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="interestRate">Taxa anual % (opcional)</Label>
+                <Input id="interestRate" name="interestRate" inputMode="decimal" placeholder="0" className="w-28" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="minimumPayment">Pag. mínimo (opcional)</Label>
+                <Input id="minimumPayment" name="minimumPayment" inputMode="decimal" placeholder="0,00" className="w-28" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="notes">Notas (opcional)</Label>
+              <Input id="notes" name="notes" placeholder="ex.: para o carro" />
+            </div>
+            <Button type="submit" className="mt-1 self-start">
+              Registar dívida
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       {readyDebts.length > 0 && <PayoffSimulator debts={readyDebts} />}
     </div>
