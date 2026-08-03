@@ -90,17 +90,19 @@ export async function startAuthorization(params: {
   });
 }
 
-export type EnablebankingAccount = {
+// The `/sessions` (POST) and `/sessions/{id}` (GET) endpoints both return
+// this shape. `accounts` is just a bare list of account UIDs — the actual
+// per-account summaries (uid + identification_hash, no name/currency) live
+// in `accounts_data`; name/currency require a separate `getAccountDetails`
+// call per account.
+export type EnablebankingAccountSummary = {
   uid: string;
   identification_hash: string;
-  name?: string;
-  currency: string;
-  cash_account_type?: string;
 };
 
 export async function exchangeCode(code: string): Promise<{
   session_id: string;
-  accounts: EnablebankingAccount[];
+  accounts_data: EnablebankingAccountSummary[];
   access: { valid_until: string };
 }> {
   return enablebankingFetch("/sessions", {
@@ -110,10 +112,21 @@ export async function exchangeCode(code: string): Promise<{
 }
 
 export async function getSession(sessionId: string): Promise<{
-  accounts: EnablebankingAccount[];
+  accounts_data: EnablebankingAccountSummary[];
   access: { valid_until: string };
 }> {
   return enablebankingFetch(`/sessions/${sessionId}`);
+}
+
+export type EnablebankingAccountDetails = {
+  uid: string;
+  name?: string;
+  currency: string;
+  cash_account_type?: string;
+};
+
+export async function getAccountDetails(accountUid: string): Promise<EnablebankingAccountDetails> {
+  return enablebankingFetch(`/accounts/${accountUid}/details`);
 }
 
 export type EnablebankingTransaction = {

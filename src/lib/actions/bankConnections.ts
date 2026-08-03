@@ -9,8 +9,9 @@ import {
   startAuthorization,
   exchangeCode,
   getSession,
+  getAccountDetails,
   getTransactions,
-  type EnablebankingAccount,
+  type EnablebankingAccountSummary,
   type EnablebankingTransaction,
 } from "@/lib/enablebanking/client";
 
@@ -88,7 +89,7 @@ function mapTransaction(
 async function upsertAccountsAndTransactions(
   householdId: string,
   bankConnectionId: string,
-  accounts: EnablebankingAccount[],
+  accounts: EnablebankingAccountSummary[],
 ) {
   const supabase = await createClient();
 
@@ -104,15 +105,17 @@ async function upsertAccountsAndTransactions(
   }));
 
   for (const account of accounts) {
+    const details = await getAccountDetails(account.uid);
+
     const { data: localAccount, error: accountError } = await supabase
       .from("accounts")
       .upsert(
         {
           household_id: householdId,
           bank_connection_id: bankConnectionId,
-          name: account.name ?? "Conta sincronizada",
+          name: details.name ?? "Conta sincronizada",
           type: "checking",
-          currency: account.currency,
+          currency: details.currency,
           source: "enablebanking",
           external_account_id: account.identification_hash,
         },
@@ -173,7 +176,7 @@ export async function handleAuthorizationCallback(
     })
     .eq("id", bankConnectionId);
 
-  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts);
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data);
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/contas");
@@ -198,7 +201,7 @@ export async function syncBankConnection(formData: FormData) {
   }
 
   const session = await getSession(connection.session_id);
-  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts);
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data);
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/transacoes");
