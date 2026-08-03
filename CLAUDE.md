@@ -31,8 +31,9 @@ Next.js 16 (App Router, Turbopack, `output: standalone`), TypeScript, Tailwind, 
 - **Auth:** login, invite-only signup via `/convite/[token]`, owner can invite/remove members (`/definicoes/membros`)
 - **Accounts/Transactions CRUD** (`/contas`, `/transacoes`), PT-PT amount parsing (comma decimal)
 - **CSV import**: client-side parse (papaparse) + column mapping UI, synthetic dedup key so re-imports don't duplicate
-- **Enable Banking integration** (`/definicoes/ligacoes-bancarias`): RS256 JWT-signed API client, connect flow (redirect to bank, callback exchanges code for session), manual "Sincronizar agora" sync. **Currently Sandbox only** — confirmed working end-to-end live (2026-08-03: connect → authorize → account + transactions synced into `accounts`/`transactions`), but only test banks available (BBVA sandbox creds: `user1`/`1234`/OTP `012345`; also a no-credential "Mock ASPSP"). **CGD requires a separate Production app** in Enable Banking's Control Panel (not created yet).
+- **Enable Banking integration** (`/definicoes/ligacoes-bancarias`): RS256 JWT-signed API client, connect flow (redirect to bank, callback exchanges code for session), manual "Sincronizar agora" sync, connection removal (`deleteBankConnection` — unlinks accounts rather than deleting them, so synced history survives a disconnect). **Switched from Sandbox to Production on 2026-08-03** — app "MoedasPROD" (`4b1275d2-645f-45c6-8f2d-50eabab66764`), environment PRODUCTION but **service-restricted** (only pre-linked accounts can authorize; general availability needs an "unrestriction" request to Enable Banking). CGD is already linked at the Enable Banking Control Panel level for the household's real IBAN. Old Sandbox app id/key (`79da90b7-...`) still on disk at `.secrets/` if ever needed for testing again, just not referenced in `.env` anymore. Privacy/Terms URLs (`/privacidade`, `/termos`) and the callback redirect URL are registered on the production app.
 - **Dashboard**: balance per account, spend-by-category for current month
+- **Legal pages**: `/privacidade`, `/termos` (PT-PT, public routes, linked from `/login`) — not legal advice, worth a professional review before relying on as binding.
 
 ## Known gotchas hit during build (worth remembering)
 1. This machine's Node is a **Windows-native install** accessible from WSL only via `/mnt/c/...` paths — `npx`/`npm` fail on pure-Linux paths (`/tmp`, job scratch dirs). Always work from `/mnt/c/Users/tsous/OneDrive/...`.
@@ -52,6 +53,6 @@ Next.js 16 (App Router, Turbopack, `output: standalone`), TypeScript, Tailwind, 
 
 ## Not done yet / natural next steps
 - Confirm the 3 Supabase dashboard settings (item 6 above) so **future** invites (e.g. inviting a partner) work without manual DB patching
-- Create an Enable Banking **Production** application for real CGD access
-- Budgets UI, recurring transaction detection, category rules (all in original plan, not built)
+- Request "unrestriction" from Enable Banking so the Production app isn't limited to pre-linked accounts (needed before inviting anyone else to connect their own bank)
+- All fake seed data (`[seed:demo-2026]`-tagged transactions + the two manual demo accounts) and the sandbox "Mock ASPSP" test connection were purged 2026-08-03 ahead of going live with real CGD sync — household starts clean (`transactions`/`accounts`/`bank_connections` all empty; real `personal_debts`/`savings_goals`/`budgets` rows were left untouched)
 - `.env` has Windows CRLF line endings — harmless so far but worth normalizing to LF eventually
