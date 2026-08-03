@@ -79,6 +79,31 @@ export async function setDebtInfo(formData: FormData) {
   revalidatePath("/contas");
 }
 
+// Clears an account's transaction history without deleting the account
+// itself — keeps its name, type, and (if synced) bank connection link
+// intact, so Enable Banking sync or a fresh CSV import can start clean
+// after a botched import/dedup mismatch, instead of having to recreate
+// the account from scratch.
+export async function wipeAccountTransactions(formData: FormData) {
+  const current = await requireHousehold();
+  const accountId = String(formData.get("accountId") ?? "");
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("transactions")
+    .delete()
+    .eq("account_id", accountId)
+    .eq("household_id", current.householdId);
+
+  if (error) {
+    throw new Error("Não foi possível limpar o histórico de transações.");
+  }
+
+  revalidatePath("/contas");
+  revalidatePath("/transacoes");
+  revalidatePath("/dashboard");
+}
+
 export async function deleteAccount(formData: FormData) {
   const current = await requireHousehold();
   const accountId = String(formData.get("accountId") ?? "");

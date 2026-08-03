@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createAccount, deleteAccount } from "@/lib/actions/accounts";
+import { WipeTransactionsDialog } from "./WipeTransactionsDialog";
 import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 import { formatAmountCents } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,6 +70,7 @@ export default async function ContasPage() {
                   <span className="text-sm font-medium text-foreground">
                     {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
                   </span>
+                  <WipeTransactionsDialog accountId={account.id} accountName={account.name} />
                   <form action={deleteAccount}>
                     <input type="hidden" name="accountId" value={account.id} />
                     <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
