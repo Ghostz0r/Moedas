@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { formatAmountCents, formatDate } from "@/lib/format";
+import { recordPersonalDebtPayment } from "@/lib/actions/personalDebts";
 import {
   balancesByAccount,
   balanceTrend,
@@ -17,6 +18,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -41,7 +43,7 @@ export default async function DashboardPage() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
 
-  const [{ data: accounts }, { data: rows }, { data: categories }, { data: budgets }, { data: goals }] =
+  const [{ data: accounts }, { data: rows }, { data: categories }, { data: budgets }, { data: goals }, { data: personalDebts }] =
     await Promise.all([
       supabase
         .from("accounts")
@@ -72,6 +74,13 @@ export default async function DashboardPage() {
         .eq("household_id", current.householdId)
         .order("created_at", { ascending: true })
         .limit(3),
+      supabase
+        .from("personal_debts")
+        .select("id, counterparty, balance_cents, principal_cents")
+        .eq("household_id", current.householdId)
+        .eq("direction", "devemos")
+        .is("settled_at", null)
+        .order("created_at", { ascending: true }),
     ]);
 
   // Transaction-level totals (balances, income/expense flow) always use the
@@ -382,6 +391,40 @@ export default async function DashboardPage() {
                   <p className="p-4 text-sm text-muted-foreground">
                     Sem despesas recorrentes detetadas — precisa de pelo menos 3 meses de histórico.
                   </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h3 className="m-0">Dívidas pessoais</h3>
+              <Link href="/dividas" className="text-sm">
+                Ver todas →
+              </Link>
+            </div>
+            <Card size="sm">
+              <CardContent className="flex flex-col gap-3">
+                {personalDebts?.length ? (
+                  personalDebts.map((debt) => (
+                    <div key={debt.id} className="flex flex-col gap-1.5 border-b border-border pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-end sm:justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-foreground">{debt.counterparty}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatAmountCents(debt.balance_cents)} de {formatAmountCents(debt.principal_cents)}
+                        </p>
+                      </div>
+                      <form action={recordPersonalDebtPayment} className="flex items-center gap-2">
+                        <input type="hidden" name="debtId" value={debt.id} />
+                        <Input name="amount" placeholder="0,00" inputMode="decimal" className="h-8 w-24" />
+                        <Button type="submit" variant="outline" size="sm">
+                          Registar
+                        </Button>
+                      </form>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">Sem dívidas pessoais por pagar.</p>
                 )}
               </CardContent>
             </Card>
