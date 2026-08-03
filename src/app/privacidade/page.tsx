@@ -126,7 +126,10 @@ export default function PrivacidadePage() {
             <h2 className="mb-2 text-base font-semibold text-foreground">9. Contacto</h2>
             <p className="text-muted-foreground">
               Para questões sobre esta política ou sobre os seus dados, contacte:{" "}
-              <span className="text-foreground">[email de contacto]</span>.
+              <a href="mailto:tsousagame@gmail.com" className="text-primary underline-offset-4 hover:underline">
+                tsousagame@gmail.com
+              </a>
+              .
             </p>
           </section>
         </div>
