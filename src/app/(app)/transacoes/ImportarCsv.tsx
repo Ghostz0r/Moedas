@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { importTransactions, type ParsedImportRow } from "@/lib/actions/import";
 import { parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -21,6 +22,18 @@ type Account = { id: string; name: string };
 const DATE_FORMATS = ["DD/MM/AAAA", "AAAA-MM-DD", "DD-MM-AAAA"] as const;
 type DateFormat = (typeof DATE_FORMATS)[number];
 
+// Portuguese bank exports (e.g. CGD's "Consultar saldos e movimentos") are
+// routinely ISO-8859-1/Windows-1252, not UTF-8 — reading them as UTF-8 turns
+// every accented character into mojibake. Only the two that actually show up
+// in the wild are offered; anyone hand-rolling a CSV almost certainly saves
+// it as UTF-8 already.
+const ENCODINGS = [
+  { value: "utf-8", label: "UTF-8" },
+  { value: "iso-8859-1", label: "ISO-8859-1 / Windows-1252 (bancos PT)" },
+] as const;
+
+type AmountMode = "signed" | "debit-credit";
+
 function toIsoDate(raw: string, format: DateFormat): string | null {
   const trimmed = raw.trim();
   if (format === "AAAA-MM-DD") {
@@ -36,12 +49,18 @@ function toIsoDate(raw: string, format: DateFormat): string | null {
 }
 
 export function ImportarCsv({ accounts }: { accounts: Account[] }) {
+  const [rawFile, setRawFile] = useState<File | null>(null);
   const [rawRows, setRawRows] = useState<string[][]>([]);
   const [fileName, setFileName] = useState("");
+  const [encoding, setEncoding] = useState<(typeof ENCODINGS)[number]["value"]>("utf-8");
+  const [skipRows, setSkipRows] = useState(0);
   const [hasHeaderRow, setHasHeaderRow] = useState(true);
   const [dateCol, setDateCol] = useState(0);
   const [descCol, setDescCol] = useState(1);
+  const [amountMode, setAmountMode] = useState<AmountMode>("signed");
   const [amountCol, setAmountCol] = useState(2);
+  const [debitCol, setDebitCol] = useState(3);
+  const [creditCol, setCreditCol] = useState(4);
   const [dateFormat, setDateFormat] = useState<DateFormat>("DD/MM/AAAA");
   const [invertSign, setInvertSign] = useState(false);
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
@@ -55,15 +74,29 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
     setFileName(file.name);
     setStatus(null);
     setError(null);
+    setSkipRows(0);
+    setRawFile(file);
+  }
 
+  // Re-parses whenever the file, encoding, or leading-row count changes —
+  // bank exports (CGD's "Consultar saldos e movimentos" and similar) ship a
+  // handful of metadata lines (account number, date range) before the real
+  // header row, which need to be dropped from the raw text *before* Papa
+  // sees it, not filtered out of the parsed rows after — otherwise Papa's
+  // delimiter sniffing samples the mismatched preamble lines and misdetects
+  // the separator entirely.
+  useEffect(() => {
+    if (!rawFile) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const text = String(reader.result ?? "");
-      const parsed = Papa.parse<string[]>(text, { skipEmptyLines: true });
+      const buffer = reader.result as ArrayBuffer;
+      const text = new TextDecoder(encoding).decode(buffer);
+      const lines = text.split(/\r\n|\n/).slice(skipRows).join("\n");
+      const parsed = Papa.parse<string[]>(lines, { skipEmptyLines: true });
       setRawRows(parsed.data);
     };
-    reader.readAsText(file);
-  }
+    reader.readAsArrayBuffer(rawFile);
+  }, [rawFile, encoding, skipRows]);
 
   const dataRows = hasHeaderRow ? rawRows.slice(1) : rawRows;
   const preview = dataRows.slice(0, 5);
@@ -78,16 +111,30 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
     for (const cols of dataRows) {
       const isoDate = toIsoDate(cols[dateCol] ?? "", dateFormat);
       const description = (cols[descCol] ?? "").trim();
-      const amountRaw = (cols[amountCol] ?? "").trim();
-      if (!isoDate || !amountRaw) continue;
+      if (!isoDate) continue;
 
       let amountCents: number;
-      try {
-        amountCents = parseAmountToCents(amountRaw);
-      } catch {
-        continue;
+      if (amountMode === "signed") {
+        const amountRaw = (cols[amountCol] ?? "").trim();
+        if (!amountRaw) continue;
+        try {
+          amountCents = parseAmountToCents(amountRaw);
+        } catch {
+          continue;
+        }
+        if (invertSign) amountCents = -amountCents;
+      } else {
+        // Split debit/credit columns — common in PT bank exports. Exactly
+        // one of the two is populated per row; whichever it is decides sign.
+        const debitRaw = (cols[debitCol] ?? "").trim();
+        const creditRaw = (cols[creditCol] ?? "").trim();
+        if (!debitRaw && !creditRaw) continue;
+        try {
+          amountCents = debitRaw ? -parseAmountToCents(debitRaw) : parseAmountToCents(creditRaw);
+        } catch {
+          continue;
+        }
       }
-      if (invertSign) amountCents = -amountCents;
 
       rows.push({ date: isoDate, description, amountCents });
     }
@@ -105,6 +152,7 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
         `Importadas ${result.imported} de ${result.total} transações.` +
           (duplicates > 0 ? ` ${duplicates} já existiam e foram ignoradas.` : ""),
       );
+      setRawFile(null);
       setRawRows([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao importar.");
@@ -120,106 +168,196 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
         <input
           id="csv-file"
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,.tsv,text/tab-separated-values"
           onChange={handleFile}
           className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:font-medium"
         />
       </div>
 
-      {rawRows.length > 0 && (
+      {rawFile && (
         <>
-          <div className="flex flex-wrap gap-6">
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <Checkbox checked={hasHeaderRow} onCheckedChange={(v) => setHasHeaderRow(v === true)} />
-              A primeira linha é cabeçalho
-            </label>
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <Checkbox checked={invertSign} onCheckedChange={(v) => setInvertSign(v === true)} />
-              Inverter sinal (despesas aparecem como positivas)
-            </label>
-          </div>
-
           <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label>Conta</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger className="w-44">
+              <Label>Codificação do ficheiro</Label>
+              <Select value={encoding} onValueChange={(v) => setEncoding(v as typeof encoding)}>
+                <SelectTrigger className="w-64">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
+                  {ENCODINGS.map((enc) => (
+                    <SelectItem key={enc.value} value={enc.value}>
+                      {enc.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">
+                Se os acentos aparecerem trocados na pré-visualização, mude aqui.
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label>Coluna da data</Label>
-              <Select value={String(dateCol)} onValueChange={(v) => setDateCol(Number(v))}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {columnOptions.map((i) => (
-                    <SelectItem key={i} value={String(i)}>
-                      Coluna {i + 1}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label>Formato da data</Label>
-              <Select value={dateFormat} onValueChange={(v) => setDateFormat(v as DateFormat)}>
-                <SelectTrigger className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DATE_FORMATS.map((f) => (
-                    <SelectItem key={f} value={f}>
-                      {f}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label>Coluna da descrição</Label>
-              <Select value={String(descCol)} onValueChange={(v) => setDescCol(Number(v))}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {columnOptions.map((i) => (
-                    <SelectItem key={i} value={String(i)}>
-                      Coluna {i + 1}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label>Coluna do valor</Label>
-              <Select value={String(amountCol)} onValueChange={(v) => setAmountCol(Number(v))}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {columnOptions.map((i) => (
-                    <SelectItem key={i} value={String(i)}>
-                      Coluna {i + 1}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="skip-rows">Ignorar as primeiras linhas</Label>
+              <Input
+                id="skip-rows"
+                type="number"
+                min={0}
+                value={skipRows}
+                onChange={(e) => setSkipRows(Math.max(0, Number(e.target.value) || 0))}
+                className="w-24"
+              />
+              <p className="text-xs text-muted-foreground">
+                Para extratos com cabeçalho de conta/período antes da tabela.
+              </p>
             </div>
           </div>
+
+          {rawRows.length > 0 && (
+            <>
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Checkbox checked={hasHeaderRow} onCheckedChange={(v) => setHasHeaderRow(v === true)} />
+                  A primeira linha é cabeçalho
+                </label>
+                {amountMode === "signed" && (
+                  <label className="flex items-center gap-2 text-sm text-foreground">
+                    <Checkbox checked={invertSign} onCheckedChange={(v) => setInvertSign(v === true)} />
+                    Inverter sinal (despesas aparecem como positivas)
+                  </label>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Conta</Label>
+                  <Select value={accountId} onValueChange={setAccountId}>
+                    <SelectTrigger className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accounts.map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Coluna da data</Label>
+                  <Select value={String(dateCol)} onValueChange={(v) => setDateCol(Number(v))}>
+                    <SelectTrigger className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {columnOptions.map((i) => (
+                        <SelectItem key={i} value={String(i)}>
+                          Coluna {i + 1}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Formato da data</Label>
+                  <Select value={dateFormat} onValueChange={(v) => setDateFormat(v as DateFormat)}>
+                    <SelectTrigger className="w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DATE_FORMATS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {f}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Coluna da descrição</Label>
+                  <Select value={String(descCol)} onValueChange={(v) => setDescCol(Number(v))}>
+                    <SelectTrigger className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {columnOptions.map((i) => (
+                        <SelectItem key={i} value={String(i)}>
+                          Coluna {i + 1}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Formato do valor</Label>
+                  <Select value={amountMode} onValueChange={(v) => setAmountMode(v as AmountMode)}>
+                    <SelectTrigger className="w-52">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="signed">Uma coluna (valor com sinal)</SelectItem>
+                      <SelectItem value="debit-credit">Duas colunas (débito / crédito)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {amountMode === "signed" ? (
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Coluna do valor</Label>
+                    <Select value={String(amountCol)} onValueChange={(v) => setAmountCol(Number(v))}>
+                      <SelectTrigger className="w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {columnOptions.map((i) => (
+                          <SelectItem key={i} value={String(i)}>
+                            Coluna {i + 1}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label>Coluna de débito</Label>
+                      <Select value={String(debitCol)} onValueChange={(v) => setDebitCol(Number(v))}>
+                        <SelectTrigger className="w-32">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {columnOptions.map((i) => (
+                            <SelectItem key={i} value={String(i)}>
+                              Coluna {i + 1}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label>Coluna de crédito</Label>
+                      <Select value={String(creditCol)} onValueChange={(v) => setCreditCol(Number(v))}>
+                        <SelectTrigger className="w-32">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {columnOptions.map((i) => (
+                            <SelectItem key={i} value={String(i)}>
+                              Coluna {i + 1}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
 
           <div className="overflow-x-auto rounded-md border">
             <Table>
