@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { createAccount, deleteAccount, ACCOUNT_TYPE_LABELS } from "@/lib/actions/accounts";
+import { createAccount, deleteAccount } from "@/lib/actions/accounts";
+import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 
 export default async function ContasPage() {
   const current = await requireHousehold();

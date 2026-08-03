@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
 import { formatAmountCents, formatDate } from "@/lib/format";
+import { ImportarCsv } from "./ImportarCsv";
 
 export default async function TransacoesPage() {
   const current = await requireHousehold();
@@ -168,6 +169,15 @@ export default async function TransacoesPage() {
           </p>
         )}
       </section>
+
+      {accounts?.length ? (
+        <section>
+          <h2 className="mb-3 text-sm font-medium text-zinc-700">
+            Importar extrato (CSV)
+          </h2>
+          <ImportarCsv accounts={accounts} />
+        </section>
+      ) : null}
     </div>
   );
 }

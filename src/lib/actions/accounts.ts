@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-
-const ACCOUNT_TYPES = ["checking", "savings", "cash", "credit_card", "other"] as const;
+import { ACCOUNT_TYPES } from "@/lib/accountTypes";
 
 export async function createAccount(formData: FormData) {
   const current = await requireHousehold();
@@ -52,11 +51,3 @@ export async function deleteAccount(formData: FormData) {
 
   revalidatePath("/contas");
 }
-
-export const ACCOUNT_TYPE_LABELS: Record<(typeof ACCOUNT_TYPES)[number], string> = {
-  checking: "Conta à ordem",
-  savings: "Conta poupança",
-  cash: "Numerário",
-  credit_card: "Cartão de crédito",
-  other: "Outra",
-};
