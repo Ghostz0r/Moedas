@@ -26,6 +26,7 @@ import type { BalancePoint, CategoryTotal, CategoryTrend, MonthlyFlow } from "@/
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { CategoryIcon } from "@/lib/categoryIcons";
 import { cn } from "@/lib/utils";
 
 // Validated dataviz palette — see the dataviz skill's references/palette.md.
@@ -301,6 +302,72 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
         ))}
       </BarChart>
     </ChartContainer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Top categories — small multiples (one compact sparkline per category),
+// not N overlaid lines on a single chart. Two reasons: the validated
+// categorical palette only has 4 safe hues (see dataviz skill), and 5+
+// overlapping lines reads as a "spaghetti chart" well before that anyway.
+// Small multiples sidestep both — each panel is single-series, so no
+// categorical color is needed, and each category's own trajectory is easy
+// to read on its own axis instead of competing for attention.
+// ---------------------------------------------------------------------------
+export function TopCategoriesSparklines({ trend, limit = 5 }: { trend: CategoryTrend; limit?: number }) {
+  const { categories, months } = trend;
+  const topCategories = categories.filter((c) => c !== "Outras").slice(0, limit);
+
+  if (topCategories.length === 0) {
+    return <p className="text-sm text-muted-foreground">Sem despesas registadas neste período.</p>;
+  }
+
+  const sparklineConfig = { value: { label: "Gasto" } } satisfies ChartConfig;
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {topCategories.map((category, i) => {
+        const series = months.map((m) => ({ label: m.label, value: m.values[category] ?? 0 }));
+        const total = series.reduce((sum, p) => sum + p.value, 0);
+        const gradientId = `top-category-sparkline-${i}`;
+
+        return (
+          <Card key={category} size="sm">
+            <CardContent className="flex flex-col gap-2">
+              <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                <CategoryIcon name={category} className="size-3.5 shrink-0" />
+                <span className="truncate">{category}</span>
+              </span>
+              <span className="font-numeric text-lg font-semibold text-foreground">
+                {formatAmountCents(total)}
+              </span>
+              <ChartContainer config={sparklineConfig} className="aspect-auto h-12 w-full">
+                <AreaChart data={series} margin={{ left: 0, right: 0, top: 2, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={SEQUENTIAL[2]} stopOpacity={0.22} />
+                      <stop offset="100%" stopColor={SEQUENTIAL[2]} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <ChartTooltip
+                    content={<ChartTooltipContent hideLabel formatter={(value) => formatAmountCents(Number(value))} />}
+                  />
+                  <Area
+                    dataKey="value"
+                    type="monotone"
+                    stroke={SEQUENTIAL[2]}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill={`url(#${gradientId})`}
+                  />
+                </AreaChart>
+              </ChartContainer>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 

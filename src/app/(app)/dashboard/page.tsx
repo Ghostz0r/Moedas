@@ -38,6 +38,7 @@ import {
   ExpenseTrendChart,
   HeroNetWorth,
   KpiTile,
+  TopCategoriesSparklines,
   TrendLineChart,
 } from "./charts";
 import { InsightsSection } from "./InsightsSection";
@@ -192,6 +193,7 @@ export default async function DashboardPage({
   const lastMonthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === lastMonthKey);
   const categorySpendLastMonth = categoryTotals(lastMonthExpenses);
   const categoryTrend = categoryMonthlyTrend(categoryRows, months6);
+  const categoryTrendTop5 = categoryMonthlyTrend(categoryRows, months6, 5);
 
   // Net worth month-over-month growth, for the hero card's badge.
   const prevBalance = balancePoints[balancePoints.length - 2]?.value ?? 0;
@@ -594,6 +596,11 @@ export default async function DashboardPage({
             <BalanceAreaChart data={balancePoints} />
           </CardContent>
         </Card>
+      </section>
+
+      <section>
+        <h3 className="mb-3">Top 5 categorias (6 meses)</h3>
+        <TopCategoriesSparklines trend={categoryTrendTop5} />
       </section>
 
       <section>
