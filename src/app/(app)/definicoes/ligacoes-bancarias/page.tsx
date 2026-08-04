@@ -3,12 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { startBankConnection, syncBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
 import { listAspsps } from "@/lib/enablebanking/client";
-import { SYNC_HISTORY_DAY_OPTIONS, SYNC_HISTORY_DAY_LABELS } from "@/lib/syncHistory";
 import { formatDate } from "@/lib/format";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -17,6 +17,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+// 90 days ago, as a plain "YYYY-MM-DD" string — matches the server action's
+// own default so the date input's placeholder reads correctly, without
+// round-tripping through toISOString() on a value that already has no time
+// component (see CLAUDE.md's month.ts gotcha for why that pattern is risky
+// in general; here there's no local-vs-UTC formatting step afterward, so
+// it's safe, but built the same explicit way for consistency).
+function defaultDateFromIso(): string {
+  return new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 const CONNECTION_STATUS_LABELS: Record<string, string> = {
   pending: "pendente",
@@ -45,7 +55,7 @@ export default async function LigacoesBancariasPage({
 
   const { data: connections } = await supabase
     .from("bank_connections")
-    .select("id, institution_id, status, consent_expires_at, sync_history_days, accounts(id, name)")
+    .select("id, institution_id, status, consent_expires_at, accounts(id, name)")
     .eq("household_id", current.householdId)
     .order("created_at", { ascending: false });
 
@@ -119,27 +129,33 @@ export default async function LigacoesBancariasPage({
                     <p className="text-xs text-muted-foreground">Sem contas associadas ainda.</p>
                   )}
 
+                  {conn.status === "active" && (
+                    <form action={syncBankConnection} className="flex flex-wrap items-end gap-1.5">
+                      <input type="hidden" name="bankConnectionId" value={conn.id} />
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`dateFrom-${conn.id}`} className="text-[11px] text-muted-foreground">
+                          De
+                        </Label>
+                        <Input
+                          id={`dateFrom-${conn.id}`}
+                          type="date"
+                          name="dateFrom"
+                          defaultValue={defaultDateFromIso()}
+                          className="h-8 w-36 text-xs"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`dateTo-${conn.id}`} className="text-[11px] text-muted-foreground">
+                          Até (opcional)
+                        </Label>
+                        <Input id={`dateTo-${conn.id}`} type="date" name="dateTo" className="h-8 w-36 text-xs" />
+                      </div>
+                      <Button type="submit" variant="outline" size="sm" className="h-8 flex-1">
+                        Sincronizar
+                      </Button>
+                    </form>
+                  )}
                   <div className="flex items-center gap-2">
-                    {conn.status === "active" && (
-                      <form action={syncBankConnection} className="flex flex-1 items-center gap-1.5">
-                        <input type="hidden" name="bankConnectionId" value={conn.id} />
-                        <Select name="historyDays" defaultValue={String(conn.sync_history_days)}>
-                          <SelectTrigger size="sm" className="w-24 shrink-0" aria-label="Histórico a sincronizar">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {SYNC_HISTORY_DAY_OPTIONS.map((days) => (
-                              <SelectItem key={days} value={String(days)}>
-                                {SYNC_HISTORY_DAY_LABELS[days]}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Button type="submit" variant="outline" size="sm" className="flex-1">
-                          Sincronizar agora
-                        </Button>
-                      </form>
-                    )}
                     <div className={conn.status === "active" ? "" : "flex-1"}>
                       <ConfirmDeleteDialog
                         action={deleteBankConnection}
@@ -220,20 +236,15 @@ export default async function LigacoesBancariasPage({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="historyDays">Histórico a importar</Label>
-                <Select name="historyDays" defaultValue="90">
-                  <SelectTrigger id="historyDays" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SYNC_HISTORY_DAY_OPTIONS.map((days) => (
-                      <SelectItem key={days} value={String(days)}>
-                        {SYNC_HISTORY_DAY_LABELS[days]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="flex gap-3">
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Label htmlFor="dateFrom">Histórico desde</Label>
+                  <Input id="dateFrom" type="date" name="dateFrom" defaultValue={defaultDateFromIso()} />
+                </div>
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Label htmlFor="dateTo">Até (opcional)</Label>
+                  <Input id="dateTo" type="date" name="dateTo" />
+                </div>
               </div>
               <input type="hidden" name="aspspCountry" value="PT" />
               <Button type="submit" className="self-start">Ligar</Button>

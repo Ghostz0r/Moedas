@@ -16,14 +16,34 @@ import {
   type EnablebankingTransaction,
 } from "@/lib/enablebanking/client";
 import { reconcileOpeningBalance } from "@/lib/balanceReconcile";
-import { SYNC_HISTORY_DAY_OPTIONS } from "@/lib/syncHistory";
 
 const CONSENT_DAYS = 90;
 const DEFAULT_HISTORY_DAYS = 90;
 
-function parseHistoryDays(raw: FormDataEntryValue | null): number {
-  const value = Number(raw);
-  return (SYNC_HISTORY_DAY_OPTIONS as readonly number[]).includes(value) ? value : DEFAULT_HISTORY_DAYS;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function defaultDateFrom(): string {
+  return new Date(Date.now() - DEFAULT_HISTORY_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// Both fields are optional and independently validated: an invalid/missing
+// "from" falls back to the default 90-day window, an invalid/missing "to"
+// is simply omitted (Enable Banking then defaults to "up to now"). A "from"
+// after "to" is treated as if "to" weren't given at all, rather than
+// rejecting the whole sync outright — the range is just clamped to
+// something sane instead of erroring on a likely fat-fingered date.
+function parseDateRange(formData: FormData): { dateFrom: string; dateTo?: string } {
+  const rawFrom = String(formData.get("dateFrom") ?? "");
+  const rawTo = String(formData.get("dateTo") ?? "");
+
+  const dateFrom = ISO_DATE_RE.test(rawFrom) && rawFrom <= todayIso() ? rawFrom : defaultDateFrom();
+  const dateTo = ISO_DATE_RE.test(rawTo) && rawTo <= todayIso() && rawTo >= dateFrom ? rawTo : undefined;
+
+  return { dateFrom, dateTo };
 }
 
 // Booked/closing balance reconciles correctly against SUM(transactions),
@@ -40,7 +60,7 @@ export async function startBankConnection(formData: FormData) {
   const current = await requireHousehold();
   const aspspName = String(formData.get("aspspName") ?? "");
   const aspspCountry = String(formData.get("aspspCountry") ?? "PT");
-  const historyDays = parseHistoryDays(formData.get("historyDays"));
+  const { dateFrom, dateTo } = parseDateRange(formData);
 
   if (!aspspName) {
     throw new Error("Selecione um banco.");
@@ -54,7 +74,8 @@ export async function startBankConnection(formData: FormData) {
       provider: "enablebanking",
       institution_id: aspspName,
       status: "pending",
-      sync_history_days: historyDays,
+      pending_sync_date_from: dateFrom,
+      pending_sync_date_to: dateTo ?? null,
     })
     .select("id")
     .single();
@@ -111,7 +132,8 @@ async function upsertAccountsAndTransactions(
   householdId: string,
   bankConnectionId: string,
   accounts: EnablebankingAccountSummary[],
-  historyDays: number,
+  dateFrom: string,
+  dateTo?: string,
 ) {
   const supabase = await createClient();
 
@@ -148,10 +170,7 @@ async function upsertAccountsAndTransactions(
 
     if (accountError || !localAccount) continue;
 
-    const dateFrom = new Date(Date.now() - historyDays * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
-    const transactions = await getTransactions(account.uid, dateFrom);
+    const transactions = await getTransactions(account.uid, dateFrom, dateTo);
 
     const rows = transactions
       .map((tx) => mapTransaction(householdId, localAccount.id, tx, rules))
@@ -197,7 +216,7 @@ export async function handleAuthorizationCallback(
 
   const { data: connection } = await supabase
     .from("bank_connections")
-    .select("id, household_id, sync_history_days")
+    .select("id, household_id, pending_sync_date_from, pending_sync_date_to")
     .eq("id", bankConnectionId)
     .eq("household_id", current.householdId)
     .single();
@@ -221,7 +240,8 @@ export async function handleAuthorizationCallback(
     current.householdId,
     bankConnectionId,
     session.accounts_data,
-    connection.sync_history_days,
+    connection.pending_sync_date_from ?? defaultDateFrom(),
+    connection.pending_sync_date_to ?? undefined,
   );
 
   revalidatePath("/definicoes/ligacoes-bancarias");
@@ -237,7 +257,7 @@ export async function syncBankConnection(formData: FormData) {
   const supabase = await createClient();
   const { data: connection } = await supabase
     .from("bank_connections")
-    .select("id, session_id, household_id, sync_history_days")
+    .select("id, session_id, household_id")
     .eq("id", bankConnectionId)
     .eq("household_id", current.householdId)
     .single();
@@ -246,18 +266,14 @@ export async function syncBankConnection(formData: FormData) {
     throw new Error("Ligação bancária inválida ou não autorizada.");
   }
 
-  // A chosen range on this sync overrides (and becomes the new remembered
-  // default for) the connection's history window — but an absent/omitted
-  // field falls back to whatever was already stored, not the hardcoded
-  // default, so this stays backward-compatible with any stale cached form.
-  const rawHistoryDays = formData.get("historyDays");
-  const historyDays = rawHistoryDays !== null ? parseHistoryDays(rawHistoryDays) : connection.sync_history_days;
-  if (historyDays !== connection.sync_history_days) {
-    await supabase.from("bank_connections").update({ sync_history_days: historyDays }).eq("id", bankConnectionId);
-  }
+  // Each sync's range is ad-hoc — not remembered as a connection-level
+  // default, unlike the initial connect's pending_sync_date_from/to (which
+  // exists only to survive the OAuth redirect round-trip, not as an
+  // ongoing preference).
+  const { dateFrom, dateTo } = parseDateRange(formData);
 
   const session = await getSession(connection.session_id);
-  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data, historyDays);
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data, dateFrom, dateTo);
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/transacoes");

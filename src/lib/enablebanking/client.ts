@@ -168,12 +168,14 @@ const MAX_TRANSACTION_PAGES = 20;
 export async function getTransactions(
   accountUid: string,
   dateFrom: string,
+  dateTo?: string,
 ): Promise<EnablebankingTransaction[]> {
   const all: EnablebankingTransaction[] = [];
   let continuationKey: string | undefined;
 
   for (let page = 0; page < MAX_TRANSACTION_PAGES; page++) {
     const params = new URLSearchParams({ date_from: dateFrom });
+    if (dateTo) params.set("date_to", dateTo);
     if (continuationKey) params.set("continuation_key", continuationKey);
 
     let data: { transactions: EnablebankingTransaction[]; continuation_key?: string | null };
