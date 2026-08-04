@@ -52,7 +52,7 @@ export default async function DashboardPage() {
     await Promise.all([
       supabase
         .from("accounts")
-        .select("id, name")
+        .select("id, name, opening_balance_cents")
         .eq("household_id", current.householdId)
         .order("name"),
       supabase
@@ -127,7 +127,13 @@ export default async function DashboardPage() {
   const months6 = lastNMonthKeys(6);
   const currentMonthKey = months12[months12.length - 1];
 
-  const balanceByAccount = balancesByAccount(transactions);
+  // See the accounts.opening_balance_cents migration — anchors each
+  // account's balance to a known-good real figure (from an Enable Banking
+  // sync or a balance-aware CSV import) instead of trusting a pure
+  // transaction sum, which is only ever partial history.
+  const openingBalances = new Map((accounts ?? []).map((a) => [a.id, a.opening_balance_cents]));
+  const totalOpeningBalance = [...openingBalances.values()].reduce((sum, v) => sum + v, 0);
+  const balanceByAccount = balancesByAccount(transactions, openingBalances);
   const totalBalance = [...balanceByAccount.values()].reduce((sum, v) => sum + v, 0);
 
   const flows = monthlyIncomeExpense(transactions, months12);
@@ -164,7 +170,7 @@ export default async function DashboardPage() {
     };
   }
 
-  const balancePoints = balanceTrend(transactions, months12);
+  const balancePoints = balanceTrend(transactions, months12, totalOpeningBalance);
   const monthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === currentMonthKey);
   const categorySpend = categoryTotals(monthExpenses);
   const lastMonthKey = months12[months12.length - 2];

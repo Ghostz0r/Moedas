@@ -10,12 +10,24 @@ import {
   exchangeCode,
   getSession,
   getAccountDetails,
+  getBalances,
   getTransactions,
   type EnablebankingAccountSummary,
   type EnablebankingTransaction,
 } from "@/lib/enablebanking/client";
+import { reconcileOpeningBalance } from "@/lib/balanceReconcile";
 
 const CONSENT_DAYS = 90;
+
+// Booked/closing balance reconciles correctly against SUM(transactions),
+// since the transactions endpoint only returns booked (status: "BOOK")
+// entries — an "available"/interim balance can include holds that aren't
+// in that list yet, which would throw the reconciliation off. Falls back
+// to whatever's first if the bank doesn't label one as booked.
+function pickBookedBalance(balances: { balance_type: string; balance_amount: { amount: string } }[]) {
+  const booked = balances.find((b) => /CLBD|booked|BOOK/i.test(b.balance_type));
+  return booked ?? balances[0];
+}
 
 export async function startBankConnection(formData: FormData) {
   const current = await requireHousehold();
@@ -145,6 +157,22 @@ async function upsertAccountsAndTransactions(
       if (txError) {
         throw new Error(`Falha ao guardar transações sincronizadas: ${txError.message}`);
       }
+    }
+
+    // Anchor the account's balance to the bank's real figure — see
+    // src/lib/balanceReconcile.ts. A failure here shouldn't fail the whole
+    // sync (the transactions themselves are already saved); most likely
+    // cause is the same daily rate limit that applies to the other
+    // endpoints, and the account keeps whatever opening balance it had.
+    try {
+      const balances = await getBalances(account.uid);
+      const booked = pickBookedBalance(balances);
+      if (booked) {
+        const balanceCents = Math.round(Number.parseFloat(booked.balance_amount.amount) * 100);
+        await reconcileOpeningBalance(supabase, localAccount.id, balanceCents);
+      }
+    } catch (err) {
+      console.error(`Enable Banking: failed to reconcile balance for account ${account.uid}:`, err);
     }
   }
 }

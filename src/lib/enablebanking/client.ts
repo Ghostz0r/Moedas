@@ -134,6 +134,18 @@ export async function getAccountDetails(accountUid: string): Promise<Enablebanki
   return enablebankingFetch(`/accounts/${accountUid}/details`);
 }
 
+export type EnablebankingBalance = {
+  balance_type: string;
+  balance_amount: { amount: string; currency: string };
+};
+
+export async function getBalances(accountUid: string): Promise<EnablebankingBalance[]> {
+  const data = await enablebankingFetch<{ balances: EnablebankingBalance[] }>(
+    `/accounts/${accountUid}/balances`,
+  );
+  return data.balances;
+}
+
 export type EnablebankingTransaction = {
   entry_reference?: string;
   transaction_id?: string;

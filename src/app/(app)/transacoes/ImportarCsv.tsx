@@ -61,6 +61,7 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
   const [amountCol, setAmountCol] = useState(2);
   const [debitCol, setDebitCol] = useState(3);
   const [creditCol, setCreditCol] = useState(4);
+  const [balanceCol, setBalanceCol] = useState<number | null>(null);
   const [dateFormat, setDateFormat] = useState<DateFormat>("DD/MM/AAAA");
   const [invertSign, setInvertSign] = useState(false);
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
@@ -136,7 +137,21 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
         }
       }
 
-      rows.push({ date: isoDate, description, amountCents });
+      let balanceCents: number | undefined;
+      if (balanceCol !== null) {
+        const balanceRaw = (cols[balanceCol] ?? "").trim();
+        if (balanceRaw) {
+          try {
+            balanceCents = parseAmountToCents(balanceRaw);
+          } catch {
+            // A row with an unparsable balance shouldn't block the whole
+            // import — the transaction itself is still valid, it just
+            // won't contribute to the balance reconciliation.
+          }
+        }
+      }
+
+      rows.push({ date: isoDate, description, amountCents, balanceCents });
     }
 
     if (rows.length === 0) {
@@ -150,7 +165,8 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
       const duplicates = result.total - result.imported;
       setStatus(
         `Importadas ${result.imported} de ${result.total} transações.` +
-          (duplicates > 0 ? ` ${duplicates} já existiam e foram ignoradas.` : ""),
+          (duplicates > 0 ? ` ${duplicates} já existiam e foram ignoradas.` : "") +
+          (result.balanceReconciled ? " Saldo da conta corrigido com base no extrato." : ""),
       );
       setRawFile(null);
       setRawRows([]);
@@ -355,6 +371,29 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
                     </div>
                   </>
                 )}
+
+                <div className="flex flex-col gap-1.5">
+                  <Label>Coluna do saldo (opcional)</Label>
+                  <Select
+                    value={balanceCol === null ? "__none__" : String(balanceCol)}
+                    onValueChange={(v) => setBalanceCol(v === "__none__" ? null : Number(v))}
+                  >
+                    <SelectTrigger className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Nenhuma</SelectItem>
+                      {columnOptions.map((i) => (
+                        <SelectItem key={i} value={String(i)}>
+                          Coluna {i + 1}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Se o extrato tiver um saldo por linha, use-o para corrigir o saldo da conta.
+                  </p>
+                </div>
               </div>
             </>
           )}

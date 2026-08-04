@@ -59,8 +59,16 @@ export function lastNMonthKeys(n: number, now = new Date()): string[] {
   return keys;
 }
 
-export function balancesByAccount(transactions: Tx[]): Map<string, number> {
-  const map = new Map<string, number>();
+// `openingBalances` seeds each account's running total before any
+// transactions are added — see the accounts.opening_balance_cents
+// migration for why a pure transaction sum isn't a trustworthy balance on
+// its own (Enable Banking sync / CSV imports are routinely partial
+// history, not an account's full lifetime).
+export function balancesByAccount(
+  transactions: Tx[],
+  openingBalances?: Map<string, number>,
+): Map<string, number> {
+  const map = new Map<string, number>(openingBalances ?? []);
   for (const tx of transactions) {
     map.set(tx.account_id, (map.get(tx.account_id) ?? 0) + tx.amount_cents);
   }
@@ -94,7 +102,11 @@ export type BalancePoint = { key: string; label: string; value: number };
 // Cumulative net balance at the end of each month in monthKeys (ascending).
 // Uses every transaction up to and including that month, so the first point
 // already reflects all history before the visible window.
-export function balanceTrend(transactions: Tx[], monthKeys: string[]): BalancePoint[] {
+export function balanceTrend(
+  transactions: Tx[],
+  monthKeys: string[],
+  startingBalanceCents = 0,
+): BalancePoint[] {
   const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   const lastKey = monthKeys[monthKeys.length - 1];
   const endExclusive = new Date(
@@ -103,7 +115,7 @@ export function balanceTrend(transactions: Tx[], monthKeys: string[]): BalancePo
     1,
   );
 
-  let running = 0;
+  let running = startingBalanceCents;
   let cursor = 0;
   const points: BalancePoint[] = [];
   for (const key of monthKeys) {

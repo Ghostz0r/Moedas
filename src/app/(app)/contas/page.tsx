@@ -24,7 +24,7 @@ export default async function ContasPage() {
   const [{ data: accounts }, { data: transactions }] = await Promise.all([
     supabase
       .from("accounts")
-      .select("id, name, type, source")
+      .select("id, name, type, source, opening_balance_cents")
       .eq("household_id", current.householdId)
       .order("created_at", { ascending: true }),
     supabase
@@ -33,7 +33,14 @@ export default async function ContasPage() {
       .eq("household_id", current.householdId),
   ]);
 
+  // Balance = opening_balance_cents (an anchor to a known-good real balance,
+  // reconciled after Enable Banking syncs / balance-aware CSV imports) plus
+  // whatever transaction history is actually on file — see the migration
+  // that added the column for why a pure transaction sum isn't enough.
   const balanceByAccount = new Map<string, number>();
+  for (const account of accounts ?? []) {
+    balanceByAccount.set(account.id, account.opening_balance_cents);
+  }
   for (const tx of transactions ?? []) {
     balanceByAccount.set(tx.account_id, (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents);
   }

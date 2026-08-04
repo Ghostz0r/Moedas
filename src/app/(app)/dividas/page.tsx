@@ -32,7 +32,7 @@ export default async function DividasPage() {
   const [{ data: accounts }, { data: transactions }, { data: personalDebts }] = await Promise.all([
     supabase
       .from("accounts")
-      .select("id, name, type, interest_rate_bps, minimum_payment_cents")
+      .select("id, name, type, interest_rate_bps, minimum_payment_cents, opening_balance_cents")
       .eq("household_id", current.householdId)
       .in("type", DEBT_ACCOUNT_TYPES)
       .order("name"),
@@ -47,7 +47,11 @@ export default async function DividasPage() {
       .order("created_at", { ascending: false }),
   ]);
 
+  // See /contas for why opening_balance_cents seeds the running total.
   const balanceByAccount = new Map<string, number>();
+  for (const account of accounts ?? []) {
+    balanceByAccount.set(account.id, account.opening_balance_cents);
+  }
   for (const tx of transactions ?? []) {
     balanceByAccount.set(tx.account_id, (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents);
   }
