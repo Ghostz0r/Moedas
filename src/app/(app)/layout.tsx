@@ -81,7 +81,7 @@ export default async function AppLayout({
           <div className="flex items-center gap-1 sm:gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative text-muted-foreground">
+                <Button variant="ghost" size="icon" className="relative text-muted-foreground" aria-label="Notificações">
                   <Bell className="size-[18px]" strokeWidth={1.9} />
                   {alerts.length > 0 && (
                     <span className="absolute top-2 right-2 flex size-[7px] rounded-full bg-destructive ring-2 ring-card" />
@@ -148,7 +148,7 @@ export default async function AppLayout({
             {/* Mobile menu — every link, collapsed behind a hamburger below lg. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="text-muted-foreground lg:hidden">
+                <Button variant="ghost" size="icon" className="text-muted-foreground lg:hidden" aria-label="Menu">
                   <Menu className="size-4" />
                 </Button>
               </DropdownMenuTrigger>

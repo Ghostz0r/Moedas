@@ -3,10 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createGoal, addContribution, deleteGoal } from "@/lib/actions/goals";
 import { formatAmountCents, formatDate } from "@/lib/format";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 
 // Best-effort monthly pace from a goal's whole lifetime (current amount over
 // months since creation) — the only contribution history we have without a
@@ -31,7 +33,7 @@ export default async function ObjetivosPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Objetivos</h1>
+        <h1>Objetivos</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Metas de poupança de longo prazo, à parte dos orçamentos mensais.
         </p>
@@ -79,12 +81,11 @@ export default async function ObjetivosPage() {
                       </span>
                       <span className="text-muted-foreground">de {formatAmountCents(goal.target_amount_cents)}</span>
                     </div>
-                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-500 ease-out ${reached ? "bg-success" : "bg-primary"}`}
-                        style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                      />
-                    </div>
+                    <Progress
+                      value={ratio * 100}
+                      className="mt-2"
+                      indicatorClassName={reached ? "bg-success" : "bg-primary"}
+                    />
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                       {!reached && <span>Faltam {formatAmountCents(remaining)}</span>}
                       {!reached && estimatedDate && (
@@ -112,12 +113,22 @@ export default async function ObjetivosPage() {
                         + Adicionar
                       </Button>
                     </form>
-                    <form action={deleteGoal}>
-                      <input type="hidden" name="goalId" value={goal.id} />
-                      <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
-                        Eliminar
-                      </Button>
-                    </form>
+                    <ConfirmDeleteDialog
+                      action={deleteGoal}
+                      fields={{ goalId: goal.id }}
+                      title="Eliminar objetivo"
+                      description={
+                        <>
+                          Esta ação elimina permanentemente o objetivo <strong>{goal.name}</strong> e o progresso
+                          registado, e não pode ser desfeita.
+                        </>
+                      }
+                      trigger={
+                        <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
+                          Eliminar
+                        </Button>
+                      }
+                    />
                   </div>
                 </CardContent>
               </Card>

@@ -7,6 +7,7 @@ import { clearTransactionSplits } from "@/lib/actions/splits";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { ImportarCsv } from "./ImportarCsv";
 import { SplitTransactionDialog } from "./SplitTransactionDialog";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,7 @@ export default async function TransacoesPage({
     <div className="flex flex-col gap-8">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Transações</h1>
+          <h1>Transações</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {count ?? 0} movimento(s){hasFilters ? " (filtrados)" : " do agregado"}.
           </p>
@@ -115,7 +116,7 @@ export default async function TransacoesPage({
       <Card size="sm">
         <CardContent>
           <form method="get" className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-1 flex-col gap-1.5" style={{ minWidth: 160 }}>
+            <div className="flex min-w-40 flex-1 flex-col gap-1.5">
               <Label htmlFor="q">Descrição</Label>
               <Input id="q" name="q" defaultValue={filters.q ?? ""} placeholder="Pesquisar..." />
             </div>
@@ -254,19 +255,30 @@ export default async function TransacoesPage({
                           </Button>
                         </form>
                       )}
-                      <form action={deleteTransaction}>
-                        <input type="hidden" name="transactionId" value={tx.id} />
-                        <Button
-                          type="submit"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground hover:text-destructive"
-                          aria-label="Eliminar transação"
-                          title="Eliminar transação"
-                        >
-                          <Trash2 className="size-4" strokeWidth={2} />
-                        </Button>
-                      </form>
+                      <ConfirmDeleteDialog
+                        action={deleteTransaction}
+                        fields={{ transactionId: tx.id }}
+                        title="Eliminar transação"
+                        description={
+                          <>
+                            Esta ação elimina permanentemente a transação{" "}
+                            <strong>{tx.description || category?.name || "sem descrição"}</strong> de{" "}
+                            {formatDate(tx.date)} e não pode ser desfeita.
+                          </>
+                        }
+                        trigger={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:text-destructive"
+                            aria-label="Eliminar transação"
+                            title="Eliminar transação"
+                          >
+                            <Trash2 className="size-4" strokeWidth={2} />
+                          </Button>
+                        }
+                      />
                     </div>
                   </div>
                 </div>

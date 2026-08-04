@@ -246,13 +246,21 @@
   html {
     @apply font-sans;
   }
-  h1,
-  h2,
-  h3,
+  h1 {
+    @apply font-heading text-2xl font-semibold tracking-tight text-foreground;
+  }
+  h2 {
+    @apply font-heading text-xl font-semibold tracking-tight text-foreground;
+  }
+  h3 {
+    @apply font-heading text-base font-semibold tracking-tight text-foreground;
+  }
   h4,
-  h5,
+  h5 {
+    @apply font-heading text-sm font-semibold tracking-tight text-foreground;
+  }
   h6 {
-    @apply font-heading tracking-tight text-foreground;
+    @apply font-heading text-[11px] font-semibold tracking-wide text-foreground uppercase;
   }
 }
 

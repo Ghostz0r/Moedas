@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { CategoryIcon } from "@/lib/categoryIcons";
 import {
   Select,
@@ -113,7 +115,7 @@ export default async function OrcamentosPage({
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Orçamentos</h1>
+          <h1>Orçamentos</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {month.label.charAt(0).toUpperCase() + month.label.slice(1)}
           </p>
@@ -181,29 +183,34 @@ export default async function OrcamentosPage({
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2.5">
-                            <div className="h-2.5 w-32 overflow-hidden rounded-full bg-muted">
-                              <div
-                                className={`h-full rounded-full ${barColor} transition-[width] duration-500 ease-out`}
-                                style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                              />
-                            </div>
+                            <Progress value={ratio * 100} className="w-32" indicatorClassName={barColor} />
                             <span className="w-9 text-xs tabular-nums text-muted-foreground">
                               {Math.round(ratio * 100)}%
                             </span>
                           </div>
                         </TableCell>
                         <TableCell>
-                          <form action={deleteBudget}>
-                            <input type="hidden" name="budgetId" value={budget.id} />
-                            <Button
-                              type="submit"
-                              variant="ghost"
-                              size="sm"
-                              className="text-muted-foreground hover:text-destructive"
-                            >
-                              Eliminar
-                            </Button>
-                          </form>
+                          <ConfirmDeleteDialog
+                            action={deleteBudget}
+                            fields={{ budgetId: budget.id }}
+                            title="Eliminar orçamento"
+                            description={
+                              <>
+                                Esta ação remove o orçamento de <strong>{category?.name ?? "esta categoria"}</strong>{" "}
+                                para este mês e não pode ser desfeita.
+                              </>
+                            }
+                            trigger={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                Eliminar
+                              </Button>
+                            }
+                          />
                         </TableCell>
                       </TableRow>
                     );

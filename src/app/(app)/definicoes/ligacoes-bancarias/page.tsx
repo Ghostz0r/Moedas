@@ -4,6 +4,7 @@ import { requireHousehold } from "@/lib/household";
 import { startBankConnection, syncBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
 import { listAspsps } from "@/lib/enablebanking/client";
 import { formatDate } from "@/lib/format";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ export default async function LigacoesBancariasPage({
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Ligações bancárias</h1>
+        <h1>Ligações bancárias</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Sincronização automática via Enable Banking (Open Banking).
         </p>
@@ -125,23 +126,38 @@ export default async function LigacoesBancariasPage({
                         </Button>
                       </form>
                     )}
-                    <form action={deleteBankConnection} className={conn.status === "active" ? "" : "flex-1"}>
-                      <input type="hidden" name="bankConnectionId" value={conn.id} />
-                      <Button
-                        type="submit"
-                        variant={conn.status === "active" ? "ghost" : "outline"}
-                        size={conn.status === "active" ? "icon-sm" : "sm"}
-                        className={
-                          conn.status === "active"
-                            ? "text-muted-foreground hover:text-destructive"
-                            : "w-full text-muted-foreground hover:text-destructive"
+                    <div className={conn.status === "active" ? "" : "flex-1"}>
+                      <ConfirmDeleteDialog
+                        action={deleteBankConnection}
+                        fields={{ bankConnectionId: conn.id }}
+                        title="Remover ligação bancária"
+                        description={
+                          <>
+                            Esta ação remove a ligação a <strong>{conn.institution_id}</strong>. As contas
+                            associadas mantêm-se com o histórico já sincronizado, mas deixam de receber novas
+                            transações automaticamente.
+                          </>
                         }
-                        aria-label="Remover ligação"
-                        title="Remover ligação"
-                      >
-                        {conn.status === "active" ? <Trash2 className="size-4" strokeWidth={2} /> : "Remover"}
-                      </Button>
-                    </form>
+                        confirmLabel="Remover"
+                        pendingLabel="A remover..."
+                        trigger={
+                          <Button
+                            type="button"
+                            variant={conn.status === "active" ? "ghost" : "outline"}
+                            size={conn.status === "active" ? "icon-sm" : "sm"}
+                            className={
+                              conn.status === "active"
+                                ? "text-muted-foreground hover:text-destructive"
+                                : "w-full text-muted-foreground hover:text-destructive"
+                            }
+                            aria-label="Remover ligação"
+                            title="Remover ligação"
+                          >
+                            {conn.status === "active" ? <Trash2 className="size-4" strokeWidth={2} /> : "Remover"}
+                          </Button>
+                        }
+                      />
+                    </div>
                   </div>
                 </CardContent>
               </Card>

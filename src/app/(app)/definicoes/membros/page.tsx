@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireHousehold } from "@/lib/household";
 import { inviteMember, removeMember } from "@/lib/actions/household";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export default async function MembrosPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Membros</h1>
+        <h1>Membros</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Quem tem acesso aos dados deste agregado.
         </p>
@@ -64,12 +65,24 @@ export default async function MembrosPage() {
                 </Badge>
               </div>
               {current.role === "owner" && member.user_id !== current.userId && (
-                <form action={removeMember}>
-                  <input type="hidden" name="userId" value={member.user_id} />
-                  <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
-                    Remover
-                  </Button>
-                </form>
+                <ConfirmDeleteDialog
+                  action={removeMember}
+                  fields={{ userId: member.user_id }}
+                  title="Remover membro"
+                  description={
+                    <>
+                      Esta ação remove <strong>{member.email}</strong> do agregado — perde acesso a todos os dados
+                      partilhados. Pode voltar a convidar mais tarde.
+                    </>
+                  }
+                  confirmLabel="Remover"
+                  pendingLabel="A remover..."
+                  trigger={
+                    <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                      Remover
+                    </Button>
+                  }
+                />
               )}
             </div>
           ))}

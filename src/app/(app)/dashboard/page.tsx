@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { CategoryIcon } from "@/lib/categoryIcons";
 import { resolveMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
@@ -557,12 +558,7 @@ export default async function DashboardPage({
                             {formatAmountCents(goal.current_amount_cents)} / {formatAmountCents(goal.target_amount_cents)}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                          />
-                        </div>
+                        <Progress value={ratio * 100} size="sm" />
                       </div>
                     );
                   })

@@ -1,3 +1,4 @@
+import { ListFilter } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import {
@@ -6,6 +7,7 @@ import {
   applyCategoryRulesToUncategorized,
 } from "@/lib/actions/categoryRules";
 import { MATCH_TYPES, MATCH_TYPE_LABELS } from "@/lib/categoryRules";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,7 +45,7 @@ export default async function RegrasCategoriasPage({
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Regras de categorização</h1>
+        <h1>Regras de categorização</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Atribua automaticamente uma categoria a transações cuja descrição corresponda a um padrão —
           aplicado a novas importações CSV e sincronizações bancárias.
@@ -76,17 +78,36 @@ export default async function RegrasCategoriasPage({
                     <span className="font-medium">&ldquo;{rule.pattern}&rdquo;</span> →{" "}
                     <span className="font-medium">{category?.name}</span>
                   </p>
-                  <form action={deleteCategoryRule}>
-                    <input type="hidden" name="ruleId" value={rule.id} />
-                    <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
-                      Eliminar
-                    </Button>
-                  </form>
+                  <ConfirmDeleteDialog
+                    action={deleteCategoryRule}
+                    fields={{ ruleId: rule.id }}
+                    title="Eliminar regra"
+                    description={
+                      <>
+                        Esta ação elimina permanentemente a regra que atribui{" "}
+                        <strong>&ldquo;{rule.pattern}&rdquo;</strong> a <strong>{category?.name}</strong>. As
+                        transações já categorizadas por ela mantêm a categoria atual.
+                      </>
+                    }
+                    trigger={
+                      <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                        Eliminar
+                      </Button>
+                    }
+                  />
                 </div>
               );
             })
           ) : (
-            <p className="py-2 text-sm text-muted-foreground">Ainda não tem regras definidas.</p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <ListFilter className="size-5" strokeWidth={2} />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-foreground">Ainda não tem regras definidas</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">Crie a primeira regra abaixo.</p>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>

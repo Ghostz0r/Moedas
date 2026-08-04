@@ -5,6 +5,7 @@ import { SplitSquareHorizontal } from "lucide-react";
 import { setTransactionSplits, type SplitInput } from "@/lib/actions/splits";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -130,12 +131,12 @@ export function SplitTransactionDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <input
+              <Input
                 value={row.amountRaw}
                 onChange={(e) => updateRow(i, { amountRaw: e.target.value })}
                 inputMode="decimal"
                 placeholder="0,00"
-                className="w-24 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="w-24"
               />
               {rows.length > 2 && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => removeRow(i)}>

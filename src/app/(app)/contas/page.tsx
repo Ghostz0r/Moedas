@@ -1,7 +1,9 @@
+import { Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { createAccount, deleteAccount } from "@/lib/actions/accounts";
 import { WipeTransactionsDialog } from "./WipeTransactionsDialog";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 import { formatAmountCents } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,7 +50,7 @@ export default async function ContasPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Contas</h1>
+        <h1>Contas</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Contas manuais e sincronizadas do agregado.
         </p>
@@ -78,19 +80,35 @@ export default async function ContasPage() {
                     {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
                   </span>
                   <WipeTransactionsDialog accountId={account.id} accountName={account.name} />
-                  <form action={deleteAccount}>
-                    <input type="hidden" name="accountId" value={account.id} />
-                    <Button type="submit" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
-                      Eliminar
-                    </Button>
-                  </form>
+                  <ConfirmDeleteDialog
+                    action={deleteAccount}
+                    fields={{ accountId: account.id }}
+                    title="Eliminar conta"
+                    description={
+                      <>
+                        Esta ação elimina permanentemente a conta <strong>{account.name}</strong> e não pode ser
+                        desfeita. Certifique-se de que não tem transações associadas que ainda precise.
+                      </>
+                    }
+                    trigger={
+                      <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                        Eliminar
+                      </Button>
+                    }
+                  />
                 </div>
               </div>
             ))
           ) : (
-            <p className="py-2 text-sm text-muted-foreground">
-              Ainda não tem contas. Adicione uma abaixo.
-            </p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Wallet className="size-5" strokeWidth={2} />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-foreground">Ainda não tem contas</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">Adicione a primeira conta abaixo.</p>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>

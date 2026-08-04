@@ -30,5 +30,5 @@ const ICONS: Record<string, LucideIcon> = {
 
 export function CategoryIcon({ name, className }: { name: string | null | undefined; className?: string }) {
   const Icon = (name && ICONS[name]) || Circle;
-  return <Icon className={className} strokeWidth={2} />;
+  return <Icon className={className} strokeWidth={2} aria-hidden="true" />;
 }

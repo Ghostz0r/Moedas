@@ -1,3 +1,4 @@
+import { HandCoins, Landmark } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setDebtInfo } from "@/lib/actions/accounts";
@@ -5,6 +6,7 @@ import { createPersonalDebt, recordPersonalDebtPayment, deletePersonalDebt } fro
 import { DEBT_ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 import { formatAmountCents } from "@/lib/format";
 import type { Debt } from "@/lib/debt";
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,7 +91,7 @@ export default async function DividasPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Dívidas</h1>
+        <h1>Dívidas</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Cartões de crédito, empréstimos e dívidas pessoais — defina a taxa de juro e o pagamento mínimo para
           simular a liquidação.
@@ -98,11 +100,17 @@ export default async function DividasPage() {
 
       {debtAccounts.length === 0 ? (
         <Card size="sm">
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Sem contas de dívida bancárias. Crie uma conta do tipo &ldquo;Cartão de crédito&rdquo; ou
-              &ldquo;Empréstimo&rdquo; em Contas — ou registe uma dívida pessoal abaixo.
-            </p>
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Landmark className="size-5" strokeWidth={2} />
+            </span>
+            <div>
+              <p className="text-sm font-medium text-foreground">Sem contas de dívida bancárias</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Crie uma conta do tipo &ldquo;Cartão de crédito&rdquo; ou &ldquo;Empréstimo&rdquo; em Contas — ou
+                registe uma dívida pessoal abaixo.
+              </p>
+            </div>
           </CardContent>
         </Card>
       ) : (
@@ -169,7 +177,15 @@ export default async function DividasPage() {
         </CardHeader>
         <CardContent className="divide-y divide-border">
           {weOwe.length === 0 && owedToUs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Ainda não tem dívidas pessoais registadas.</p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <HandCoins className="size-5" strokeWidth={2} />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-foreground">Ainda não tem dívidas pessoais registadas</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">Registe uma abaixo.</p>
+              </div>
+            </div>
           ) : (
             [...weOwe, ...owedToUs].map((debt) => (
               <div key={debt.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-end sm:justify-between">
@@ -201,12 +217,22 @@ export default async function DividasPage() {
                         Registar
                       </Button>
                     </form>
-                    <form action={deletePersonalDebt}>
-                      <input type="hidden" name="debtId" value={debt.id} />
-                      <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
-                        Eliminar
-                      </Button>
-                    </form>
+                    <ConfirmDeleteDialog
+                      action={deletePersonalDebt}
+                      fields={{ debtId: debt.id }}
+                      title="Eliminar dívida pessoal"
+                      description={
+                        <>
+                          Esta ação elimina permanentemente a dívida com <strong>{debt.counterparty}</strong> e o
+                          histórico de pagamentos registado, e não pode ser desfeita.
+                        </>
+                      }
+                      trigger={
+                        <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
+                          Eliminar
+                        </Button>
+                      }
+                    />
                   </div>
                 )}
               </div>
