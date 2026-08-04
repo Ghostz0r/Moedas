@@ -16,8 +16,15 @@ import {
   type EnablebankingTransaction,
 } from "@/lib/enablebanking/client";
 import { reconcileOpeningBalance } from "@/lib/balanceReconcile";
+import { SYNC_HISTORY_DAY_OPTIONS } from "@/lib/syncHistory";
 
 const CONSENT_DAYS = 90;
+const DEFAULT_HISTORY_DAYS = 90;
+
+function parseHistoryDays(raw: FormDataEntryValue | null): number {
+  const value = Number(raw);
+  return (SYNC_HISTORY_DAY_OPTIONS as readonly number[]).includes(value) ? value : DEFAULT_HISTORY_DAYS;
+}
 
 // Booked/closing balance reconciles correctly against SUM(transactions),
 // since the transactions endpoint only returns booked (status: "BOOK")
@@ -33,6 +40,7 @@ export async function startBankConnection(formData: FormData) {
   const current = await requireHousehold();
   const aspspName = String(formData.get("aspspName") ?? "");
   const aspspCountry = String(formData.get("aspspCountry") ?? "PT");
+  const historyDays = parseHistoryDays(formData.get("historyDays"));
 
   if (!aspspName) {
     throw new Error("Selecione um banco.");
@@ -46,6 +54,7 @@ export async function startBankConnection(formData: FormData) {
       provider: "enablebanking",
       institution_id: aspspName,
       status: "pending",
+      sync_history_days: historyDays,
     })
     .select("id")
     .single();
@@ -102,6 +111,7 @@ async function upsertAccountsAndTransactions(
   householdId: string,
   bankConnectionId: string,
   accounts: EnablebankingAccountSummary[],
+  historyDays: number,
 ) {
   const supabase = await createClient();
 
@@ -138,7 +148,7 @@ async function upsertAccountsAndTransactions(
 
     if (accountError || !localAccount) continue;
 
-    const dateFrom = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
+    const dateFrom = new Date(Date.now() - historyDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
     const transactions = await getTransactions(account.uid, dateFrom);
@@ -187,7 +197,7 @@ export async function handleAuthorizationCallback(
 
   const { data: connection } = await supabase
     .from("bank_connections")
-    .select("id, household_id")
+    .select("id, household_id, sync_history_days")
     .eq("id", bankConnectionId)
     .eq("household_id", current.householdId)
     .single();
@@ -207,7 +217,12 @@ export async function handleAuthorizationCallback(
     })
     .eq("id", bankConnectionId);
 
-  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data);
+  await upsertAccountsAndTransactions(
+    current.householdId,
+    bankConnectionId,
+    session.accounts_data,
+    connection.sync_history_days,
+  );
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/contas");
@@ -222,7 +237,7 @@ export async function syncBankConnection(formData: FormData) {
   const supabase = await createClient();
   const { data: connection } = await supabase
     .from("bank_connections")
-    .select("id, session_id, household_id")
+    .select("id, session_id, household_id, sync_history_days")
     .eq("id", bankConnectionId)
     .eq("household_id", current.householdId)
     .single();
@@ -231,8 +246,18 @@ export async function syncBankConnection(formData: FormData) {
     throw new Error("Ligação bancária inválida ou não autorizada.");
   }
 
+  // A chosen range on this sync overrides (and becomes the new remembered
+  // default for) the connection's history window — but an absent/omitted
+  // field falls back to whatever was already stored, not the hardcoded
+  // default, so this stays backward-compatible with any stale cached form.
+  const rawHistoryDays = formData.get("historyDays");
+  const historyDays = rawHistoryDays !== null ? parseHistoryDays(rawHistoryDays) : connection.sync_history_days;
+  if (historyDays !== connection.sync_history_days) {
+    await supabase.from("bank_connections").update({ sync_history_days: historyDays }).eq("id", bankConnectionId);
+  }
+
   const session = await getSession(connection.session_id);
-  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data);
+  await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data, historyDays);
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/transacoes");

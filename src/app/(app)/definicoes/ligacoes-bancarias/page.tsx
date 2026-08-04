@@ -3,11 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { startBankConnection, syncBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
 import { listAspsps } from "@/lib/enablebanking/client";
+import { SYNC_HISTORY_DAY_OPTIONS, SYNC_HISTORY_DAY_LABELS } from "@/lib/syncHistory";
 import { formatDate } from "@/lib/format";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -43,7 +45,7 @@ export default async function LigacoesBancariasPage({
 
   const { data: connections } = await supabase
     .from("bank_connections")
-    .select("id, institution_id, status, consent_expires_at, accounts(id, name)")
+    .select("id, institution_id, status, consent_expires_at, sync_history_days, accounts(id, name)")
     .eq("household_id", current.householdId)
     .order("created_at", { ascending: false });
 
@@ -119,9 +121,21 @@ export default async function LigacoesBancariasPage({
 
                   <div className="flex items-center gap-2">
                     {conn.status === "active" && (
-                      <form action={syncBankConnection} className="flex-1">
+                      <form action={syncBankConnection} className="flex flex-1 items-center gap-1.5">
                         <input type="hidden" name="bankConnectionId" value={conn.id} />
-                        <Button type="submit" variant="outline" size="sm" className="w-full">
+                        <Select name="historyDays" defaultValue={String(conn.sync_history_days)}>
+                          <SelectTrigger size="sm" className="w-24 shrink-0" aria-label="Histórico a sincronizar">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SYNC_HISTORY_DAY_OPTIONS.map((days) => (
+                              <SelectItem key={days} value={String(days)}>
+                                {SYNC_HISTORY_DAY_LABELS[days]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button type="submit" variant="outline" size="sm" className="flex-1">
                           Sincronizar agora
                         </Button>
                       </form>
@@ -190,28 +204,47 @@ export default async function LigacoesBancariasPage({
               A integração com o Enable Banking ainda não está configurada ({aspspError}).
             </p>
           ) : (
-            <form action={startBankConnection} className="flex gap-2">
-              <Select name="aspspName" required>
-                <SelectTrigger className="flex-1">
-                  <SelectValue placeholder="Selecione um banco" />
-                </SelectTrigger>
-                <SelectContent>
-                  {aspsps.map((aspsp) => (
-                    <SelectItem key={aspsp.name} value={aspsp.name}>
-                      {aspsp.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <form action={startBankConnection} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="aspspName">Banco</Label>
+                <Select name="aspspName" required>
+                  <SelectTrigger id="aspspName" className="w-full">
+                    <SelectValue placeholder="Selecione um banco" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {aspsps.map((aspsp) => (
+                      <SelectItem key={aspsp.name} value={aspsp.name}>
+                        {aspsp.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="historyDays">Histórico a importar</Label>
+                <Select name="historyDays" defaultValue="90">
+                  <SelectTrigger id="historyDays" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SYNC_HISTORY_DAY_OPTIONS.map((days) => (
+                      <SelectItem key={days} value={String(days)}>
+                        {SYNC_HISTORY_DAY_LABELS[days]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <input type="hidden" name="aspspCountry" value="PT" />
-              <Button type="submit">Ligar</Button>
+              <Button type="submit" className="self-start">Ligar</Button>
             </form>
           )}
 
           <p className="mt-3 text-xs text-muted-foreground">
             Vai ser reencaminhado para o site do banco para autorizar o acesso.
             A autorização é válida por 90 dias — depois disso terá de a renovar
-            aqui.
+            aqui. O histórico disponível depende também do que o próprio banco
+            permitir — pode ser menos do que o escolhido.
           </p>
         </CardContent>
       </Card>
