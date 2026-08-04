@@ -1,13 +1,13 @@
 import { PartyPopper, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { createGoal, addContribution, deleteGoal } from "@/lib/actions/goals";
+import { addContribution, deleteGoal } from "@/lib/actions/goals";
 import { formatAmountCents, formatDate } from "@/lib/format";
+import { CreateGoalForm } from "./CreateGoalForm";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 
 // Best-effort monthly pace from a goal's whole lifetime (current amount over
@@ -156,23 +156,7 @@ export default async function ObjetivosPage() {
           <CardTitle className="text-sm font-medium">Novo objetivo</CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={createGoal} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="name">Nome</Label>
-              <Input id="name" name="name" required placeholder="ex.: Férias em agosto" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="targetAmount">Valor alvo</Label>
-              <Input id="targetAmount" name="targetAmount" required inputMode="decimal" placeholder="0,00" className="w-32" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="targetDate">Data alvo (opcional)</Label>
-              <Input id="targetDate" name="targetDate" type="date" className="w-40" />
-            </div>
-            <Button type="submit" className="mt-1 self-start">
-              Criar objetivo
-            </Button>
-          </form>
+          <CreateGoalForm />
         </CardContent>
       </Card>
     </div>

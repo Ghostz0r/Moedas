@@ -1,23 +1,15 @@
 import { Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { createAccount, deleteAccount } from "@/lib/actions/accounts";
+import { deleteAccount } from "@/lib/actions/accounts";
 import { WipeTransactionsDialog } from "./WipeTransactionsDialog";
+import { CreateAccountForm } from "./CreateAccountForm";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { ACCOUNT_TYPE_LABELS } from "@/lib/accountTypes";
 import { formatAmountCents } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 export default async function ContasPage() {
   const current = await requireHousehold();
@@ -118,30 +110,7 @@ export default async function ContasPage() {
           <CardTitle className="text-sm font-medium">Adicionar conta manual</CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={createAccount} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="name">Nome</Label>
-              <Input id="name" name="name" required placeholder="ex.: Conta à Ordem CGD" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="type">Tipo</Label>
-              <Select name="type" required defaultValue="checking">
-                <SelectTrigger id="type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button type="submit" className="mt-1 self-start">
-              Adicionar
-            </Button>
-          </form>
+          <CreateAccountForm />
         </CardContent>
       </Card>
     </div>

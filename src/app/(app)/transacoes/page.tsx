@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Receipt, SplitSquareHorizontal, Trash2, Undo2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { createTransaction, deleteTransaction } from "@/lib/actions/transactions";
+import { deleteTransaction } from "@/lib/actions/transactions";
 import { clearTransactionSplits } from "@/lib/actions/splits";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { ImportarCsv } from "./ImportarCsv";
 import { SplitTransactionDialog } from "./SplitTransactionDialog";
+import { CreateTransactionForm } from "./CreateTransactionForm";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -328,85 +329,7 @@ export default async function TransacoesPage({
         </CardHeader>
         <CardContent>
           {accounts?.length ? (
-            <form action={createTransaction} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="accountId">Conta</Label>
-                <Select name="accountId" required>
-                  <SelectTrigger id="accountId" className="w-full">
-                    <SelectValue placeholder="Selecione uma conta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="categoryId">Categoria</Label>
-                <Select name="categoryId">
-                  <SelectTrigger id="categoryId" className="w-full">
-                    <SelectValue placeholder="Sem categoria" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories?.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.name} ({category.type === "income" ? "receita" : "despesa"})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex gap-3">
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <Label htmlFor="kind">Tipo</Label>
-                  <Select name="kind" defaultValue="expense">
-                    <SelectTrigger id="kind" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="expense">Despesa</SelectItem>
-                      <SelectItem value="income">Receita</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="amount">Valor</Label>
-                  <Input
-                    id="amount"
-                    type="text"
-                    name="amount"
-                    required
-                    inputMode="decimal"
-                    placeholder="0,00"
-                    className="w-28"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="date">Data</Label>
-                  <Input
-                    id="date"
-                    type="date"
-                    name="date"
-                    required
-                    defaultValue={new Date().toISOString().slice(0, 10)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="description">Descrição</Label>
-                <Input id="description" type="text" name="description" placeholder="Opcional" />
-              </div>
-
-              <Button type="submit" className="mt-1 self-start">
-                Registar
-              </Button>
-            </form>
+            <CreateTransactionForm accounts={accounts} categories={categories ?? []} />
           ) : (
             <p className="text-sm text-muted-foreground">
               Crie primeiro uma conta em{" "}

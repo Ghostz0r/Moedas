@@ -2,25 +2,16 @@ import Link from "next/link";
 import { PiggyBank } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { setBudget, deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
+import { deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
 import { detectRecurring, lastNMonthKeys, spendByCategoryId, type RecurringTx } from "@/lib/analytics";
 import { resolveMonth } from "@/lib/month";
 import { formatAmountCents, formatDate } from "@/lib/format";
+import { SetBudgetForm } from "./SetBudgetForm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { CategoryIcon } from "@/lib/categoryIcons";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -246,35 +237,7 @@ export default async function OrcamentosPage({
             <CardTitle className="text-sm font-medium">Definir orçamento</CardTitle>
           </CardHeader>
           <CardContent>
-            <form action={setBudget} className="flex flex-col gap-3">
-              <input type="hidden" name="month" value={month.key} />
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="categoryId">Categoria</Label>
-                <Select name="categoryId" required>
-                  <SelectTrigger id="categoryId" className="w-full">
-                    <SelectValue placeholder="Selecione uma categoria" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableCategories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="amount">Valor planeado</Label>
-                <Input id="amount" name="amount" required inputMode="decimal" placeholder="0,00" className="w-32" />
-              </div>
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <Checkbox name="rollover" />
-                Transportar saldo não gasto para o mês seguinte
-              </label>
-              <Button type="submit" className="mt-1 self-start">
-                Guardar
-              </Button>
-            </form>
+            <SetBudgetForm month={month.key} categories={availableCategories} />
           </CardContent>
         </Card>
       )}
