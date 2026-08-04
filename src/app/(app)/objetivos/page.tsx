@@ -64,7 +64,7 @@ export default async function ObjetivosPage() {
                   <CardTitle className="flex items-center justify-between text-sm font-medium">
                     <span className="flex items-center gap-2">
                       <span
-                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${reached ? "bg-success/12 text-success" : "bg-primary/10 text-primary"}`}
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${reached ? "animate-celebrate bg-success/12 text-success" : "bg-primary/10 text-primary"}`}
                       >
                         {reached ? <PartyPopper className="size-4" /> : <Target className="size-4" />}
                       </span>
@@ -81,11 +81,18 @@ export default async function ObjetivosPage() {
                       </span>
                       <span className="text-muted-foreground">de {formatAmountCents(goal.target_amount_cents)}</span>
                     </div>
-                    <Progress
-                      value={ratio * 100}
-                      className="mt-2"
-                      indicatorClassName={reached ? "bg-success" : "bg-primary"}
-                    />
+                    <div className="relative mt-2">
+                      <Progress value={ratio * 100} indicatorClassName={reached ? "bg-success" : "bg-primary"} />
+                      {!reached &&
+                        [25, 50, 75].map((pct) => (
+                          <span
+                            key={pct}
+                            aria-hidden="true"
+                            className="absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background ring-1 ring-border"
+                            style={{ left: `${pct}%` }}
+                          />
+                        ))}
+                    </div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                       {!reached && <span>Faltam {formatAmountCents(remaining)}</span>}
                       {!reached && estimatedDate && (

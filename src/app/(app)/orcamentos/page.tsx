@@ -3,12 +3,19 @@ import { PiggyBank } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
-import { detectRecurring, lastNMonthKeys, spendByCategoryId, type RecurringTx } from "@/lib/analytics";
+import {
+  detectRecurring,
+  forecastMonthEndCents,
+  lastNMonthKeys,
+  spendByCategoryId,
+  type RecurringTx,
+} from "@/lib/analytics";
 import { resolveMonth } from "@/lib/month";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { SetBudgetForm } from "./SetBudgetForm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { CategoryIcon } from "@/lib/categoryIcons";
@@ -94,6 +101,12 @@ export default async function OrcamentosPage({
   const budgetedCategoryIds = new Set(budgetByCategory.keys());
   const availableCategories = categories?.filter((c) => !budgetedCategoryIds.has(c.id)) ?? [];
 
+  // Forecast only means something for the month actually in progress — a
+  // past month is already final, a future one has no spend yet.
+  const now = new Date();
+  const daysElapsedInMonth = month.isCurrent ? now.getDate() : 0;
+  const daysInMonth = new Date(month.year, month.monthIndex + 1, 0).getDate();
+
   const recurringTx: RecurringTx[] = (recentTx ?? []).map((tx) => ({
     date: tx.date,
     amount_cents: tx.amount_cents,
@@ -140,6 +153,7 @@ export default async function OrcamentosPage({
                     <TableHead>Orçamento</TableHead>
                     <TableHead>Gasto</TableHead>
                     <TableHead>Progresso</TableHead>
+                    {month.isCurrent && <TableHead>Previsão</TableHead>}
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -151,6 +165,12 @@ export default async function OrcamentosPage({
                     const effectiveBudget = budget.amount_planned_cents + carry;
                     const ratio = effectiveBudget > 0 ? spent / effectiveBudget : 0;
                     const barColor = ratio > 1 ? "bg-destructive" : ratio > 0.8 ? "bg-warning" : "bg-success";
+                    const forecast = month.isCurrent
+                      ? forecastMonthEndCents(spent, daysElapsedInMonth, daysInMonth)
+                      : null;
+                    // Only worth flagging when it's genuinely new information —
+                    // already over budget is shown by the progress bar/ratio itself.
+                    const atRisk = forecast !== null && ratio <= 1 && forecast > effectiveBudget;
                     return (
                       <TableRow key={budget.id}>
                         <TableCell className="font-medium text-foreground">
@@ -180,6 +200,20 @@ export default async function OrcamentosPage({
                             </span>
                           </div>
                         </TableCell>
+                        {month.isCurrent && (
+                          <TableCell>
+                            {forecast !== null ? (
+                              <span className="flex items-center gap-1.5">
+                                <span className={atRisk ? "text-warning" : "text-muted-foreground"}>
+                                  {formatAmountCents(forecast)}
+                                </span>
+                                {atRisk && <Badge variant="warning">Risco de exceder</Badge>}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                        )}
                         <TableCell>
                           <ConfirmDeleteDialog
                             action={deleteBudget}

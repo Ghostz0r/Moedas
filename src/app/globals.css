@@ -214,6 +214,29 @@
   animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* One-shot "goal reached" celebration — a brief scale+glow pulse on the
+   status icon, plays automatically on mount (no JS needed). Subtle and
+   short by design: a badge a user will see every time they revisit a
+   completed goal, not a one-time confetti burst, so it needs to stay
+   tasteful on repeat viewing rather than demand attention every time. */
+@keyframes celebrate-pulse {
+  0% {
+    transform: scale(0.85);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
+  }
+  60% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--success) 0%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent);
+  }
+}
+.animate-celebrate {
+  animation: celebrate-pulse 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Press "ripple" on solid CTAs — a quick radial flash on press that fades
    out on release. Scoped to the solid `default` button variant only (a
    filled surface reads it cleanly; ghost/outline buttons already get their

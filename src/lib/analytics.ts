@@ -131,6 +131,14 @@ export function balanceTrend(
   return points;
 }
 
+// Linear end-of-month spend forecast: extrapolates spent-so-far at the
+// current daily pace across the rest of the month. Shared by the dashboard
+// budget-risk insight and the Orçamentos page's per-category forecast.
+export function forecastMonthEndCents(spentCents: number, daysElapsedInMonth: number, daysInMonth: number): number {
+  if (daysElapsedInMonth <= 0) return spentCents;
+  return (spentCents / daysElapsedInMonth) * daysInMonth;
+}
+
 export type CategoryTotal = { label: string; value: number };
 
 // Expense totals by category for the given transactions, descending, with
@@ -511,14 +519,12 @@ export function generateInsights(input: {
   // in-month) projected past the budget even though today's actual spend
   // isn't over yet — the whole point is to warn before it happens.
   let worstBudgetRisk: { categoryName: string; overageCents: number } | null = null;
-  if (input.daysElapsedInMonth > 0) {
-    for (const b of input.budgets) {
-      if (b.budgetCents <= 0 || b.spentCents >= b.budgetCents) continue;
-      const forecastCents = (b.spentCents / input.daysElapsedInMonth) * input.daysInMonth;
-      const overageCents = forecastCents - b.budgetCents;
-      if (overageCents > 0 && (!worstBudgetRisk || overageCents > worstBudgetRisk.overageCents)) {
-        worstBudgetRisk = { categoryName: b.categoryName, overageCents };
-      }
+  for (const b of input.budgets) {
+    if (b.budgetCents <= 0 || b.spentCents >= b.budgetCents) continue;
+    const forecastCents = forecastMonthEndCents(b.spentCents, input.daysElapsedInMonth, input.daysInMonth);
+    const overageCents = forecastCents - b.budgetCents;
+    if (overageCents > 0 && (!worstBudgetRisk || overageCents > worstBudgetRisk.overageCents)) {
+      worstBudgetRisk = { categoryName: b.categoryName, overageCents };
     }
   }
   if (worstBudgetRisk) {

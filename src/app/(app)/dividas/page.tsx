@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -202,6 +203,14 @@ export default async function DividasPage() {
                     {debt.interest_rate_bps > 0 ? ` · ${centsToDecimalInput(debt.interest_rate_bps)}% ao ano` : ""}
                     {debt.notes ? ` · ${debt.notes}` : ""}
                   </p>
+                  {debt.principal_cents > 0 && (
+                    <Progress
+                      value={Math.min(100, Math.max(0, (1 - debt.balance_cents / debt.principal_cents) * 100))}
+                      size="sm"
+                      className="mt-1.5 w-40"
+                      indicatorClassName={debt.settled_at ? "bg-success" : "bg-primary"}
+                    />
+                  )}
                 </div>
                 {!debt.settled_at && (
                   <div className="flex items-end gap-2">
