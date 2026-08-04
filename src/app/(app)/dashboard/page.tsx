@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { CategoryIcon } from "@/lib/categoryIcons";
+import { resolveMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
 import {
   Table,
@@ -41,12 +42,18 @@ import {
 } from "./charts";
 import { InsightsSection } from "./InsightsSection";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string }>;
+}) {
+  const { mes } = await searchParams;
   const current = await requireHousehold();
   const supabase = await createClient();
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  const month = resolveMonth(mes);
+  const monthStart = month.start;
 
   const [{ data: accounts }, { data: rows }, { data: categories }, { data: budgets }, { data: goals }, { data: personalDebts }] =
     await Promise.all([
@@ -123,17 +130,25 @@ export default async function DashboardPage() {
     ];
   });
 
-  const months12 = lastNMonthKeys(12);
-  const months6 = lastNMonthKeys(6);
+  // Anchored at the browsed month (defaults to the current one) rather than
+  // always "now" — browsing to a past month shows the 6/12 months trailing
+  // up to and including it, not a fixed window relative to today.
+  const monthAnchor = new Date(month.year, month.monthIndex, 1);
+  const months12 = lastNMonthKeys(12, monthAnchor);
+  const months6 = lastNMonthKeys(6, monthAnchor);
   const currentMonthKey = months12[months12.length - 1];
 
   // See the accounts.opening_balance_cents migration — anchors each
   // account's balance to a known-good real figure (from an Enable Banking
   // sync or a balance-aware CSV import) instead of trusting a pure
-  // transaction sum, which is only ever partial history.
+  // transaction sum, which is only ever partial history. Transactions after
+  // the browsed month are excluded so "Saldo por conta"/the hero figure
+  // read as "balance as of the end of that month", not today's real one,
+  // whenever browsing the past.
+  const transactionsUpToMonth = transactions.filter((tx) => tx.date < month.end);
   const openingBalances = new Map((accounts ?? []).map((a) => [a.id, a.opening_balance_cents]));
   const totalOpeningBalance = [...openingBalances.values()].reduce((sum, v) => sum + v, 0);
-  const balanceByAccount = balancesByAccount(transactions, openingBalances);
+  const balanceByAccount = balancesByAccount(transactionsUpToMonth, openingBalances);
   const totalBalance = [...balanceByAccount.values()].reduce((sum, v) => sum + v, 0);
 
   const flows = monthlyIncomeExpense(transactions, months12);
@@ -193,8 +208,12 @@ export default async function DashboardPage() {
       })),
   );
 
-  // Recent transactions — most recent 8, from the already-fetched full set.
-  const recentTransactions = [...(rows ?? [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  // Recent transactions — most recent 8 as of the browsed month, from the
+  // already-fetched full set (defaults to today's absolute latest 8).
+  const recentTransactions = (rows ?? [])
+    .filter((r) => r.date < month.end)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 8);
 
   // "Contas a pagar" — recurring expenses due soon, estimated as last
   // charge + ~1 month, computed straight from history (no separate table).
@@ -220,33 +239,58 @@ export default async function DashboardPage() {
     (b) => b.nextDate >= nowIso && b.nextDate <= in7DaysIso,
   ).length;
 
-  const insights = generateInsights({
-    categoryThisMonth: categorySpend,
-    categoryLastMonth: categorySpendLastMonth,
-    netThisMonth,
-    netLastMonth,
-    goals: (goals ?? []).map((g) => ({
-      name: g.name,
-      currentAmountCents: g.current_amount_cents,
-      targetAmountCents: g.target_amount_cents,
-      targetDate: g.target_date,
-    })),
-    recurring: allUpcomingBills,
-    billsDueWithin7Days,
-  });
+  // Insights ("bills due this week", "goal on track") are inherently about
+  // right now, not a retrospective month — only compute/show them for the
+  // current month so they don't read as if they apply to a past one.
+  const insights = month.isCurrent
+    ? generateInsights({
+        categoryThisMonth: categorySpend,
+        categoryLastMonth: categorySpendLastMonth,
+        netThisMonth,
+        netLastMonth,
+        goals: (goals ?? []).map((g) => ({
+          name: g.name,
+          currentAmountCents: g.current_amount_cents,
+          targetAmountCents: g.target_amount_cents,
+          targetDate: g.target_date,
+        })),
+        recurring: allUpcomingBills,
+        billsDueWithin7Days,
+      })
+    : [];
 
+  // The live "today" kicker only makes sense for the current month — a
+  // browsed past/future month shows its own label instead ("agosto de
+  // 2026"), same wording as Orçamentos' equivalent navigator.
   const dateKicker = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(now);
+  const rawKicker = month.isCurrent ? dateKicker : month.label;
+  const kickerText = rawKicker.charAt(0).toUpperCase() + rawKicker.slice(1);
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-end justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h6 className="mb-1 text-primary">{dateKicker.charAt(0).toUpperCase() + dateKicker.slice(1)}</h6>
+          <h6 className="mb-1 text-primary">{kickerText}</h6>
           <h1 className="m-0 text-foreground">{current.householdName}</h1>
         </div>
-        <Button asChild>
-          <Link href="/transacoes">+ Adicionar transação</Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/dashboard?mes=${month.prevParam}`}>← Anterior</Link>
+            </Button>
+            {!month.isCurrent && (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/dashboard">Mês atual</Link>
+              </Button>
+            )}
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/dashboard?mes=${month.nextParam}`}>Seguinte →</Link>
+            </Button>
+          </div>
+          <Button asChild>
+            <Link href="/transacoes">+ Adicionar transação</Link>
+          </Button>
+        </div>
       </div>
 
       <section className="flex flex-col gap-4">
@@ -289,7 +333,7 @@ export default async function DashboardPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Distribuição de despesas (mês atual)</CardTitle>
+            <CardTitle className="text-sm font-medium">Distribuição de despesas ({month.label})</CardTitle>
           </CardHeader>
           <CardContent>
             <DistributionBar data={categorySpend} />

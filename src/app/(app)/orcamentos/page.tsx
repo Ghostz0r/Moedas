@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { setBudget, deleteBudget, copyPreviousMonthBudgets } from "@/lib/actions/budgets";
 import { detectRecurring, lastNMonthKeys, spendByCategoryId, type RecurringTx } from "@/lib/analytics";
+import { resolveMonth } from "@/lib/month";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,31 +28,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-// `param` is a "YYYY-MM" query string (?mes=2026-07); falls back to the
-// current month when absent or malformed.
-function resolveMonth(param?: string) {
-  const now = new Date();
-  const valid = param && /^\d{4}-\d{2}$/.test(param);
-  const year = valid ? Number(param!.slice(0, 4)) : now.getFullYear();
-  const monthIndex = valid ? Number(param!.slice(5, 7)) - 1 : now.getMonth();
-
-  const start = new Date(year, monthIndex, 1);
-  const end = new Date(year, monthIndex + 1, 1);
-  const prev = new Date(year, monthIndex - 1, 1);
-  const next = new Date(year, monthIndex + 1, 1);
-  const isCurrent = year === now.getFullYear() && monthIndex === now.getMonth();
-  const param2 = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-  return {
-    key: start.toISOString().slice(0, 10),
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10),
-    prevParam: param2(prev),
-    nextParam: param2(next),
-    isCurrent,
-  };
-}
-
 export default async function OrcamentosPage({
   searchParams,
 }: {
@@ -62,11 +38,7 @@ export default async function OrcamentosPage({
   const supabase = await createClient();
   const month = resolveMonth(mes);
 
-  const previousMonthKey = (() => {
-    const d = new Date(month.start);
-    d.setMonth(d.getMonth() - 1);
-    return d.toISOString().slice(0, 10);
-  })();
+  const previousMonthKey = resolveMonth(month.prevParam).key;
 
   const [
     { data: categories },
@@ -137,14 +109,14 @@ export default async function OrcamentosPage({
   }));
   const recurring = detectRecurring(recurringTx, lastNMonthKeys(6));
 
-  const monthLabel = new Date(month.key).toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
-
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Orçamentos</h1>
-          <p className="mt-1 text-sm text-muted-foreground capitalize">{monthLabel}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {month.label.charAt(0).toUpperCase() + month.label.slice(1)}
+          </p>
         </div>
         <div className="flex items-center gap-1">
           <Button asChild variant="outline" size="sm">
