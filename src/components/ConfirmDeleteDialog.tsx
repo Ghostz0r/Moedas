@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
+import { runServerAction } from "@/lib/runServerAction";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,13 +37,13 @@ export function ConfirmDeleteDialog({
   function handleConfirm() {
     setError(null);
     startTransition(async () => {
-      try {
-        const formData = new FormData();
-        for (const [key, value] of Object.entries(fields)) formData.set(key, value);
-        await action(formData);
+      const formData = new FormData();
+      for (const [key, value] of Object.entries(fields)) formData.set(key, value);
+      const result = await runServerAction(action, formData);
+      if (result.error) {
+        setError(result.error);
+      } else {
         setOpen(false);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
       }
     });
   }

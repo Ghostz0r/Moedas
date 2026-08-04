@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { SplitSquareHorizontal } from "lucide-react";
 import { setTransactionSplits, type SplitInput } from "@/lib/actions/splits";
+import { runServerAction } from "@/lib/runServerAction";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,11 +86,11 @@ export function SplitTransactionDialog({
       amountCents: parseAmountToCents(r.amountRaw || "0"),
     }));
     startTransition(async () => {
-      try {
-        await setTransactionSplits(transactionId, splits);
+      const result = await runServerAction(setTransactionSplits, transactionId, splits);
+      if (result.error) {
+        setError(result.error);
+      } else {
         setOpen(false);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Falha ao guardar a divisão.");
       }
     });
   }

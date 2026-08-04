@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Eraser } from "lucide-react";
 import { wipeAccountTransactions } from "@/lib/actions/accounts";
+import { runServerAction } from "@/lib/runServerAction";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,13 +23,13 @@ export function WipeTransactionsDialog({ accountId, accountName }: { accountId: 
   function handleConfirm() {
     setError(null);
     startTransition(async () => {
-      try {
-        const formData = new FormData();
-        formData.set("accountId", accountId);
-        await wipeAccountTransactions(formData);
+      const formData = new FormData();
+      formData.set("accountId", accountId);
+      const result = await runServerAction(wipeAccountTransactions, formData);
+      if (result.error) {
+        setError(result.error);
+      } else {
         setOpen(false);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Falha ao limpar transações.");
       }
     });
   }

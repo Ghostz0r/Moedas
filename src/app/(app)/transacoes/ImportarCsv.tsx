@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { importTransactions, type ParsedImportRow } from "@/lib/actions/import";
+import { runServerAction } from "@/lib/runServerAction";
 import { parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,21 +161,20 @@ export function ImportarCsv({ accounts }: { accounts: Account[] }) {
     }
 
     setIsImporting(true);
-    try {
-      const result = await importTransactions(accountId, fileName, rows);
-      const duplicates = result.total - result.imported;
+    const result = await runServerAction(importTransactions, accountId, fileName, rows);
+    if (result.error) {
+      setError(result.error);
+    } else if (result.data) {
+      const duplicates = result.data.total - result.data.imported;
       setStatus(
-        `Importadas ${result.imported} de ${result.total} transações.` +
+        `Importadas ${result.data.imported} de ${result.data.total} transações.` +
           (duplicates > 0 ? ` ${duplicates} já existiam e foram ignoradas.` : "") +
-          (result.balanceReconciled ? " Saldo da conta corrigido com base no extrato." : ""),
+          (result.data.balanceReconciled ? " Saldo da conta corrigido com base no extrato." : ""),
       );
       setRawFile(null);
       setRawRows([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao importar.");
-    } finally {
-      setIsImporting(false);
     }
+    setIsImporting(false);
   }
 
   return (
