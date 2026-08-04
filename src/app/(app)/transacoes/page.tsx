@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Receipt, SplitSquareHorizontal, Trash2, Undo2 } from "lucide-react";
+import { Fragment } from "react";
+import { ArrowDown, ArrowUp, Receipt, SplitSquareHorizontal, Trash2, Undo2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { deleteTransaction } from "@/lib/actions/transactions";
@@ -8,12 +9,13 @@ import { formatAmountCents, formatDate } from "@/lib/format";
 import { ImportarCsv } from "./ImportarCsv";
 import { SplitTransactionDialog } from "./SplitTransactionDialog";
 import { CreateTransactionForm } from "./CreateTransactionForm";
+import { InlineCategorySelect } from "./InlineCategorySelect";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CategoryIcon } from "@/lib/categoryIcons";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -32,7 +34,43 @@ type SearchParams = {
   de?: string;
   ate?: string;
   pagina?: string;
+  sort?: string;
+  dir?: string;
 };
+
+const SORTABLE_COLUMNS = ["date", "description", "amount_cents"] as const;
+type SortColumn = (typeof SORTABLE_COLUMNS)[number];
+const SORT_LABELS: Record<SortColumn, string> = {
+  date: "Data",
+  description: "Descrição",
+  amount_cents: "Valor",
+};
+// Default direction when a column is first clicked — newest/largest first
+// for date & amount, alphabetical for description.
+const SORT_DEFAULT_DIR: Record<SortColumn, "asc" | "desc"> = {
+  date: "desc",
+  description: "asc",
+  amount_cents: "desc",
+};
+
+// Builds a "YYYY-MM-DD" string from a Date's own local fields — never via
+// toISOString()/toLocaleDateString() on a date-only value, which parses as
+// UTC midnight but formats in local time and silently shifts the day
+// backward on a non-UTC server (see src/lib/month.ts for the same pattern).
+function localDateKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function dayGroupLabel(dateKey: string, todayKey: string, yesterdayKey: string): string {
+  if (dateKey === todayKey) return "Hoje";
+  if (dateKey === yesterdayKey) return "Ontem";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const label = new Intl.DateTimeFormat("pt-PT", { weekday: "long", day: "numeric", month: "long" }).format(
+    new Date(y, m - 1, d),
+  );
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
 
 export default async function TransacoesPage({
   searchParams,
@@ -51,10 +89,17 @@ export default async function TransacoesPage({
   const page = Math.max(1, Number(filters.pagina) || 1);
   const offset = (page - 1) * PAGE_SIZE;
 
+  // Whitelist the sort column before it ever reaches Supabase — never pass
+  // a raw query param straight into .order().
+  const sortColumn: SortColumn = (SORTABLE_COLUMNS as readonly string[]).includes(filters.sort ?? "")
+    ? (filters.sort as SortColumn)
+    : "date";
+  const sortAscending = filters.dir === "asc";
+
   let query = supabase
     .from("transactions")
     .select(
-      "id, date, amount_cents, description, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
+      "id, date, amount_cents, description, category_id, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
       { count: "exact" },
     )
     .eq("household_id", current.householdId);
@@ -68,7 +113,7 @@ export default async function TransacoesPage({
   if (filters.ate) query = query.lte("date", filters.ate);
 
   const [{ data: transactions, count }, { data: accounts }, { data: categories }] = await Promise.all([
-    query.order("date", { ascending: false }).range(offset, offset + PAGE_SIZE - 1),
+    query.order(sortColumn, { ascending: sortAscending }).range(offset, offset + PAGE_SIZE - 1),
     supabase
       .from("accounts")
       .select("id, name")
@@ -93,12 +138,40 @@ export default async function TransacoesPage({
   if (filters.ate) exportParams.set("ate", filters.ate);
   const exportHref = `/api/export/transacoes${exportParams.toString() ? `?${exportParams.toString()}` : ""}`;
 
+  // Base for in-page navigation (pagination + sort links) — same filters as
+  // the export params, plus the current sort, minus the page number.
+  const baseParams = new URLSearchParams(exportParams);
+  if (filters.sort) baseParams.set("sort", filters.sort);
+  if (filters.dir) baseParams.set("dir", filters.dir);
+
   function pageHref(targetPage: number): string {
-    const params = new URLSearchParams(exportParams);
+    const params = new URLSearchParams(baseParams);
     if (targetPage > 1) params.set("pagina", String(targetPage));
     const qs = params.toString();
     return `/transacoes${qs ? `?${qs}` : ""}`;
   }
+
+  // Clicking an already-active column flips direction; clicking a new
+  // column starts at that column's natural default direction. Always
+  // drops `pagina` (rebuilt from baseParams only), so changing sort
+  // implicitly returns to page 1.
+  function sortHref(column: SortColumn): string {
+    const params = new URLSearchParams(baseParams);
+    const isActive = sortColumn === column;
+    const nextDir = isActive ? (sortAscending ? "desc" : "asc") : SORT_DEFAULT_DIR[column];
+    params.set("sort", column);
+    params.set("dir", nextDir);
+    const qs = params.toString();
+    return `/transacoes${qs ? `?${qs}` : ""}`;
+  }
+
+  // Day-group headers only make sense when the list is actually ordered by
+  // date — sorting by description/amount would produce a meaningless,
+  // constantly-flickering set of single-row "groups" otherwise.
+  const groupByDay = sortColumn === "date";
+  const now = new Date();
+  const todayKey = localDateKey(now);
+  const yesterdayKey = localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 
   return (
     <div className="flex flex-col gap-8">
@@ -184,10 +257,35 @@ export default async function TransacoesPage({
         </CardContent>
       </Card>
 
+      <div className="flex items-center gap-4 px-1 text-xs">
+        <span className="font-medium tracking-wide text-muted-foreground uppercase">Ordenar por</span>
+        {SORTABLE_COLUMNS.map((col) => {
+          const isActive = sortColumn === col;
+          return (
+            <Link
+              key={col}
+              href={sortHref(col)}
+              className={cn(
+                "flex items-center gap-1 font-medium transition-colors hover:text-foreground",
+                isActive ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {SORT_LABELS[col]}
+              {isActive &&
+                (sortAscending ? (
+                  <ArrowUp className="size-3" strokeWidth={2.25} />
+                ) : (
+                  <ArrowDown className="size-3" strokeWidth={2.25} />
+                ))}
+            </Link>
+          );
+        })}
+      </div>
+
       <Card size="sm">
-        <CardContent className="divide-y divide-border">
+        <CardContent>
           {transactions?.length ? (
-            transactions.map((tx) => {
+            transactions.map((tx, i) => {
               const account = tx.accounts as unknown as { name: string } | null;
               const category = tx.categories as unknown as { name: string } | null;
               const splits = tx.transaction_splits as unknown as
@@ -197,51 +295,65 @@ export default async function TransacoesPage({
               const categoryLabel = isSplit
                 ? splits!.map((s) => s.categories?.name ?? "—").join(", ")
                 : category?.name;
+              const showDayHeader = groupByDay && (i === 0 || transactions[i - 1].date !== tx.date);
 
               return (
-                <div
-                  key={tx.id}
-                  className="group -mx-(--card-spacing) flex items-center justify-between gap-3 rounded-md px-(--card-spacing) py-3 transition-colors duration-150 ease-out first:-mt-1 last:-mb-1 hover:bg-muted/50"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      {isSplit ? (
-                        <SplitSquareHorizontal className="size-4" strokeWidth={2} />
-                      ) : (
-                        <CategoryIcon name={category?.name} className="size-4" />
+                <Fragment key={tx.id}>
+                  {showDayHeader && (
+                    <div
+                      className={cn(
+                        "px-1 pb-1.5 text-xs font-semibold text-muted-foreground",
+                        i === 0 ? "pt-0" : "pt-4",
                       )}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {tx.description || category?.name || "Sem descrição"}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {formatDate(tx.date)} · {account?.name}
-                        {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span
-                      className={
-                        tx.amount_cents < 0
-                          ? "text-sm font-medium text-foreground"
-                          : "text-sm font-medium text-success"
-                      }
                     >
-                      {tx.amount_cents < 0 ? "" : "+"}
-                      {formatAmountCents(tx.amount_cents)}
-                    </span>
-                    <div className="flex items-center gap-1 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
-                      <SplitTransactionDialog
-                        transactionId={tx.id}
-                        amountCents={tx.amount_cents}
-                        categories={categories ?? []}
-                        existingSplits={
-                          splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
+                      {dayGroupLabel(tx.date, todayKey, yesterdayKey)}
+                    </div>
+                  )}
+                  <div className="group -mx-(--card-spacing) flex items-center justify-between gap-3 rounded-md border-b border-border/70 px-(--card-spacing) py-3 transition-colors duration-150 ease-out last:border-b-0 hover:bg-muted/50">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {isSplit ? (
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                          <SplitSquareHorizontal className="size-4" strokeWidth={2} />
+                        </span>
+                      ) : (
+                        <InlineCategorySelect
+                          transactionId={tx.id}
+                          categoryId={tx.category_id}
+                          categoryName={category?.name ?? null}
+                          categories={categories ?? []}
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {tx.description || category?.name || "Sem descrição"}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {formatDate(tx.date)} · {account?.name}
+                          {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={
+                          tx.amount_cents < 0
+                            ? "text-sm font-medium text-foreground"
+                            : "text-sm font-medium text-success"
                         }
-                      />
-                      {isSplit && (
+                      >
+                        {tx.amount_cents < 0 ? "" : "+"}
+                        {formatAmountCents(tx.amount_cents)}
+                      </span>
+                      <div className="flex items-center gap-1 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
+                        <SplitTransactionDialog
+                          transactionId={tx.id}
+                          amountCents={tx.amount_cents}
+                          categories={categories ?? []}
+                          existingSplits={
+                            splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
+                          }
+                        />
+                        {isSplit && (
                         <form action={clearTransactionSplits}>
                           <input type="hidden" name="transactionId" value={tx.id} />
                           <Button
@@ -283,6 +395,7 @@ export default async function TransacoesPage({
                     </div>
                   </div>
                 </div>
+                </Fragment>
               );
             })
           ) : (
