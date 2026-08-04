@@ -34,7 +34,6 @@ import {
 } from "@/components/ui/table";
 import {
   BalanceAreaChart,
-  CategoryStackedChart,
   DistributionBar,
   ExpenseTrendChart,
   HeroNetWorth,
@@ -193,7 +192,6 @@ export default async function DashboardPage({
   const lastMonthKey = months12[months12.length - 2];
   const lastMonthExpenses = categoryRows.filter((tx) => tx.date.slice(0, 7) === lastMonthKey);
   const categorySpendLastMonth = categoryTotals(lastMonthExpenses);
-  const categoryTrend = categoryMonthlyTrend(categoryRows, months6);
   const categoryTrendTop5 = categoryMonthlyTrend(categoryRows, months6, 5);
 
   // Net worth month-over-month growth, for the hero card's badge.
@@ -601,17 +599,6 @@ export default async function DashboardPage({
           </CardHeader>
           <CardContent>
             <TopCategoriesLineChart trend={categoryTrendTop5} />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section>
-        <Card>
-          <CardHeader>
-            <CardTitle>Categorias ao longo do tempo (6 meses)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CategoryStackedChart trend={categoryTrend} />
           </CardContent>
         </Card>
       </section>

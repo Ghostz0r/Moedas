@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import {
   Area,
@@ -47,6 +48,35 @@ const SEQUENTIAL = [
   "var(--viz-seq-700)",
 ];
 
+// Multi-series tooltip row: the `formatter` prop on ChartTooltipContent
+// replaces the ENTIRE row (dot + name + value), not just the value — using
+// the default value-only formatter on a chart with 2+ series drops the
+// series name, leaving an unlabeled number on hover. Use this instead for
+// any chart where more than one series can appear in the same tooltip.
+// Takes the chart's own config so the human label (e.g. "Receitas") is
+// shown instead of the raw dataKey (e.g. "income") whenever they differ.
+function multiSeriesTooltipFormatter(
+  config: ChartConfig,
+): NonNullable<ComponentProps<typeof ChartTooltipContent>["formatter"]> {
+  // Not a component — a Recharts tooltip formatter callback that happens to
+  // return JSX (per ChartTooltipContent's own formatter prop signature).
+  // eslint-disable-next-line react/display-name
+  return (value, name, item) => {
+    const label = (item.dataKey != null ? config[String(item.dataKey)]?.label : undefined) ?? name;
+    return (
+      <>
+        <div className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: item.color }} />
+        <div className="flex flex-1 items-center justify-between gap-4 leading-none">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="font-mono font-medium text-foreground tabular-nums">
+            {formatAmountCents(Number(value))}
+          </span>
+        </div>
+      </>
+    );
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Income vs expenses trend — two-series line chart.
 // ---------------------------------------------------------------------------
@@ -68,9 +98,7 @@ export function TrendLineChart({ data }: { data: MonthlyFlow[] }) {
           width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
-        <ChartTooltip
-          content={<ChartTooltipContent formatter={(value) => formatAmountCents(Number(value))} />}
-        />
+        <ChartTooltip content={<ChartTooltipContent formatter={multiSeriesTooltipFormatter(trendConfig)} />} />
         <ChartLegend content={<ChartLegendContent />} />
         <Line
           dataKey="income"
@@ -291,10 +319,7 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
           width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
-        <ChartTooltip
-          cursor={{ fill: "var(--muted)" }}
-          content={<ChartTooltipContent formatter={(value) => formatAmountCents(Number(value))} />}
-        />
+        <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent formatter={multiSeriesTooltipFormatter(config)} />} />
         <ChartLegend content={<ChartLegendContent />} />
         {categories.map((c, i) => (
           <Bar key={c} dataKey={c} stackId="spend" fill={colorFor(c, i)} maxBarSize={28} />
@@ -344,26 +369,7 @@ export function TopCategoriesLineChart({ trend, limit = 5 }: { trend: CategoryTr
           width={64}
           tickFormatter={(v) => formatCompactAmountCents(v)}
         />
-        <ChartTooltip
-          content={
-            <ChartTooltipContent
-              formatter={(value, name, item) => (
-                <>
-                  <div
-                    className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <div className="flex flex-1 items-center justify-between gap-4 leading-none">
-                    <span className="text-muted-foreground">{name}</span>
-                    <span className="font-mono font-medium text-foreground tabular-nums">
-                      {formatAmountCents(Number(value))}
-                    </span>
-                  </div>
-                </>
-              )}
-            />
-          }
-        />
+        <ChartTooltip content={<ChartTooltipContent formatter={multiSeriesTooltipFormatter(config)} />} />
         <ChartLegend content={<ChartLegendContent />} />
         {topCategories.map((c, i) => (
           <Line
