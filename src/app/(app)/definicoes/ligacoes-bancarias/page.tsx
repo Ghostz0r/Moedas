@@ -1,9 +1,10 @@
 import { Landmark, Link2, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { startBankConnection, syncBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
+import { startBankConnection, deleteBankConnection } from "@/lib/actions/bankConnections";
 import { listAspsps } from "@/lib/enablebanking/client";
 import { formatDate } from "@/lib/format";
+import { SyncConnectionForm } from "./SyncConnectionForm";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -130,30 +131,7 @@ export default async function LigacoesBancariasPage({
                   )}
 
                   {conn.status === "active" && (
-                    <form action={syncBankConnection} className="flex flex-wrap items-end gap-1.5">
-                      <input type="hidden" name="bankConnectionId" value={conn.id} />
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor={`dateFrom-${conn.id}`} className="text-[11px] text-muted-foreground">
-                          De
-                        </Label>
-                        <Input
-                          id={`dateFrom-${conn.id}`}
-                          type="date"
-                          name="dateFrom"
-                          defaultValue={defaultDateFromIso()}
-                          className="h-8 w-36 text-xs"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor={`dateTo-${conn.id}`} className="text-[11px] text-muted-foreground">
-                          Até (opcional)
-                        </Label>
-                        <Input id={`dateTo-${conn.id}`} type="date" name="dateTo" className="h-8 w-36 text-xs" />
-                      </div>
-                      <Button type="submit" variant="outline" size="sm" className="h-8 flex-1">
-                        Sincronizar
-                      </Button>
-                    </form>
+                    <SyncConnectionForm bankConnectionId={conn.id} defaultDateFrom={defaultDateFromIso()} />
                   )}
                   <div className="flex items-center gap-2">
                     <div className={conn.status === "active" ? "" : "flex-1"}>
