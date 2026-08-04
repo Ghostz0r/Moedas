@@ -298,8 +298,20 @@ export function detectRecurring(
 export type Insight = {
   id: string;
   tone: "positive" | "negative" | "neutral";
-  icon: "trend-down" | "trend-up" | "goal" | "subscription" | "bill" | "piggy-bank";
+  icon:
+    | "trend-down"
+    | "trend-up"
+    | "goal"
+    | "subscription"
+    | "bill"
+    | "piggy-bank"
+    | "alert"
+    | "receipt"
+    | "wallet-warning";
   text: string;
+  // € magnitude of the underlying change/amount — used to rank insights by
+  // how much they actually matter, not just by a fixed type priority.
+  magnitudeCents: number;
 };
 
 export type Goal = {
@@ -309,9 +321,29 @@ export type Goal = {
   targetDate: string | null;
 };
 
+export type InsightExpense = {
+  date: string;
+  amount_cents: number; // negative for expenses
+  description: string | null;
+  categoryName: string | null;
+};
+
+export type BudgetStatus = {
+  categoryName: string;
+  spentCents: number;
+  budgetCents: number;
+};
+
+export type AccountBalance = {
+  name: string;
+  balanceCents: number;
+};
+
 // Every insight here is derived straight from data already on the
-// dashboard (category totals, recurring detection, goals) — nothing new
-// is tracked to produce these, only surfaced.
+// dashboard (category totals, recurring detection, goals, budgets, account
+// balances) — nothing new is tracked to produce these, only surfaced.
+// Each insight carries a magnitudeCents so the final selection can rank by
+// actual € impact instead of a fixed type-priority order.
 export function generateInsights(input: {
   categoryThisMonth: CategoryTotal[];
   categoryLastMonth: CategoryTotal[];
@@ -320,6 +352,13 @@ export function generateInsights(input: {
   goals: Goal[];
   recurring: RecurringCandidate[];
   billsDueWithin7Days: number;
+  billsDueAmountCents: number;
+  expensesThisMonth: InsightExpense[];
+  expensesBaseline: InsightExpense[];
+  budgets: BudgetStatus[];
+  daysElapsedInMonth: number;
+  daysInMonth: number;
+  accountBalances: AccountBalance[];
 }): Insight[] {
   const insights: Insight[] = [];
 
@@ -332,6 +371,7 @@ export function generateInsights(input: {
         input.billsDueWithin7Days === 1
           ? "Tem 1 conta a vencer esta semana."
           : `Tem ${input.billsDueWithin7Days} contas a vencer esta semana.`,
+      magnitudeCents: input.billsDueAmountCents,
     });
   }
 
@@ -341,24 +381,26 @@ export function generateInsights(input: {
     .filter((r) => r.lastAmountCents > r.averageAmountCents * 1.1 + 100)
     .sort((a, b) => b.lastAmountCents - b.averageAmountCents - (a.lastAmountCents - a.averageAmountCents))[0];
   if (priceIncrease) {
+    const delta = priceIncrease.lastAmountCents - priceIncrease.averageAmountCents;
     insights.push({
       id: "price-increase",
       tone: "negative",
       icon: "subscription",
       text: `O valor de "${priceIncrease.description}" aumentou de ${formatAmountCents(priceIncrease.averageAmountCents)} para ${formatAmountCents(priceIncrease.lastAmountCents)}.`,
+      magnitudeCents: delta,
     });
   }
 
   // Biggest category swing month-over-month, ignoring small categories
   // (under €20 last month) so a €3→€6 blip doesn't read as "+100%".
   const lastMonthByName = new Map(input.categoryLastMonth.map((c) => [c.label, c.value]));
-  let biggestSwing: { label: string; pct: number } | null = null;
+  let biggestSwing: { label: string; pct: number; deltaCents: number } | null = null;
   for (const c of input.categoryThisMonth) {
     const previous = lastMonthByName.get(c.label) ?? 0;
     if (previous < 2000) continue;
     const pct = ((c.value - previous) / previous) * 100;
     if (!biggestSwing || Math.abs(pct) > Math.abs(biggestSwing.pct)) {
-      biggestSwing = { label: c.label, pct };
+      biggestSwing = { label: c.label, pct, deltaCents: Math.abs(c.value - previous) };
     }
   }
   if (biggestSwing && Math.abs(biggestSwing.pct) >= 10) {
@@ -368,6 +410,7 @@ export function generateInsights(input: {
       tone: down ? "positive" : "negative",
       icon: down ? "trend-down" : "trend-up",
       text: `Gastou ${Math.round(Math.abs(biggestSwing.pct))}% ${down ? "menos" : "mais"} em ${biggestSwing.label} este mês.`,
+      magnitudeCents: biggestSwing.deltaCents,
     });
   }
 
@@ -379,6 +422,7 @@ export function generateInsights(input: {
       tone: "positive",
       icon: "piggy-bank",
       text: `Poupou mais ${formatAmountCents(savingsDelta)} do que no mês passado.`,
+      magnitudeCents: savingsDelta,
     });
   }
 
@@ -400,10 +444,109 @@ export function generateInsights(input: {
         tone: "positive",
         icon: "goal",
         text: `Está no bom caminho para atingir o objetivo "${goal.name}".`,
+        // Non-monetary by nature — a modest fixed weight keeps it from
+        // either dominating or being crowded out entirely by € insights.
+        magnitudeCents: 3000,
       });
       break;
     }
   }
 
-  return insights.slice(0, 4);
+  // Largest single purchase this month, worth calling out on its own once
+  // it's material (>= €50) — separate from "unusual" below, which flags a
+  // transaction that's abnormal for its category even if not the biggest.
+  const monthExpensesOnly = input.expensesThisMonth.filter((t) => t.amount_cents < 0);
+  if (monthExpensesOnly.length > 0) {
+    const largest = monthExpensesOnly.reduce((max, t) => (t.amount_cents < max.amount_cents ? t : max));
+    const amountAbs = -largest.amount_cents;
+    if (amountAbs >= 5000) {
+      insights.push({
+        id: "largest-purchase",
+        tone: "neutral",
+        icon: "receipt",
+        text: `A maior despesa este mês foi ${largest.description?.trim() || largest.categoryName || "uma compra"} — ${formatAmountCents(amountAbs)}.`,
+        magnitudeCents: amountAbs,
+      });
+    }
+  }
+
+  // Unusual transaction: notably larger than its own category's typical
+  // transaction size, based on a trailing baseline (categories need at
+  // least 3 prior transactions to have a meaningful average, avoiding a
+  // false "anomaly" on a category seen for the first time).
+  const baselineByCategory = new Map<string, number[]>();
+  for (const t of input.expensesBaseline) {
+    if (t.amount_cents >= 0) continue;
+    const key = t.categoryName ?? "Sem categoria";
+    const list = baselineByCategory.get(key) ?? [];
+    list.push(-t.amount_cents);
+    baselineByCategory.set(key, list);
+  }
+  let mostUnusual: { tx: InsightExpense; avg: number; ratio: number } | null = null;
+  for (const t of monthExpensesOnly) {
+    const key = t.categoryName ?? "Sem categoria";
+    const history = baselineByCategory.get(key);
+    if (!history || history.length < 3) continue;
+    const avg = history.reduce((sum, v) => sum + v, 0) / history.length;
+    if (avg <= 0) continue;
+    const amountAbs = -t.amount_cents;
+    if (amountAbs < 2000) continue;
+    const ratio = amountAbs / avg;
+    if (ratio >= 3 && (!mostUnusual || ratio > mostUnusual.ratio)) {
+      mostUnusual = { tx: t, avg, ratio };
+    }
+  }
+  if (mostUnusual) {
+    const amountAbs = -mostUnusual.tx.amount_cents;
+    insights.push({
+      id: "unusual-transaction",
+      tone: "negative",
+      icon: "alert",
+      text: `${mostUnusual.tx.description?.trim() || mostUnusual.tx.categoryName || "Uma despesa"} (${formatAmountCents(amountAbs)}) é invulgar para ${mostUnusual.tx.categoryName ?? "esta categoria"} — a média é ${formatAmountCents(mostUnusual.avg)}.`,
+      magnitudeCents: amountAbs - mostUnusual.avg,
+    });
+  }
+
+  // Budget-risk forecast: linear pace (spent-so-far / days-elapsed × days-
+  // in-month) projected past the budget even though today's actual spend
+  // isn't over yet — the whole point is to warn before it happens.
+  let worstBudgetRisk: { categoryName: string; overageCents: number } | null = null;
+  if (input.daysElapsedInMonth > 0) {
+    for (const b of input.budgets) {
+      if (b.budgetCents <= 0 || b.spentCents >= b.budgetCents) continue;
+      const forecastCents = (b.spentCents / input.daysElapsedInMonth) * input.daysInMonth;
+      const overageCents = forecastCents - b.budgetCents;
+      if (overageCents > 0 && (!worstBudgetRisk || overageCents > worstBudgetRisk.overageCents)) {
+        worstBudgetRisk = { categoryName: b.categoryName, overageCents };
+      }
+    }
+  }
+  if (worstBudgetRisk) {
+    insights.push({
+      id: "budget-risk",
+      tone: "negative",
+      icon: "trend-up",
+      text: `Ao ritmo atual, vai exceder o orçamento de ${worstBudgetRisk.categoryName} em cerca de ${formatAmountCents(worstBudgetRisk.overageCents)}.`,
+      magnitudeCents: worstBudgetRisk.overageCents,
+    });
+  }
+
+  // Account balance warning — negative balances are a real problem and
+  // always rank near the top; a low-but-positive balance is a softer,
+  // lower-magnitude nudge.
+  const worstAccount = [...input.accountBalances].sort((a, b) => a.balanceCents - b.balanceCents)[0];
+  if (worstAccount && worstAccount.balanceCents < 2000) {
+    const negative = worstAccount.balanceCents < 0;
+    insights.push({
+      id: "low-balance",
+      tone: negative ? "negative" : "neutral",
+      icon: "wallet-warning",
+      text: negative
+        ? `A conta "${worstAccount.name}" está com saldo negativo (${formatAmountCents(worstAccount.balanceCents)}).`
+        : `A conta "${worstAccount.name}" está com saldo baixo (${formatAmountCents(worstAccount.balanceCents)}).`,
+      magnitudeCents: negative ? Math.abs(worstAccount.balanceCents) + 100000 : 2000 - worstAccount.balanceCents,
+    });
+  }
+
+  return insights.sort((a, b) => b.magnitudeCents - a.magnitudeCents).slice(0, 6);
 }

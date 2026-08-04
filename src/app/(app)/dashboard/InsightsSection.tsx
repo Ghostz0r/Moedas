@@ -1,4 +1,14 @@
-import { CalendarClock, PiggyBank, Repeat, Target, TrendingDown, TrendingUp } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  PiggyBank,
+  Receipt,
+  Repeat,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  WalletCards,
+} from "lucide-react";
 import type { Insight } from "@/lib/analytics";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -10,6 +20,9 @@ const ICONS = {
   subscription: Repeat,
   bill: CalendarClock,
   "piggy-bank": PiggyBank,
+  alert: AlertTriangle,
+  receipt: Receipt,
+  "wallet-warning": WalletCards,
 } as const;
 
 const TONE_CLASS = {
@@ -29,7 +42,7 @@ export function InsightsSection({ insights }: { insights: Insight[] }) {
           {insights.length}
         </span>
       </h3>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {insights.map((insight) => {
           const Icon = ICONS[insight.icon];
           return (

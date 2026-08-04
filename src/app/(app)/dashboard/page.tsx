@@ -236,9 +236,9 @@ export default async function DashboardPage({
   in7Days.setDate(in7Days.getDate() + 7);
   const in7DaysIso = in7Days.toISOString().slice(0, 10);
   const nowIso = now.toISOString().slice(0, 10);
-  const billsDueWithin7Days = allUpcomingBills.filter(
-    (b) => b.nextDate >= nowIso && b.nextDate <= in7DaysIso,
-  ).length;
+  const billsDueThisWeek = allUpcomingBills.filter((b) => b.nextDate >= nowIso && b.nextDate <= in7DaysIso);
+  const billsDueWithin7Days = billsDueThisWeek.length;
+  const billsDueAmountCents = billsDueThisWeek.reduce((sum, b) => sum + b.averageAmountCents, 0);
 
   // Insights ("bills due this week", "goal on track") are inherently about
   // right now, not a retrospective month — only compute/show them for the
@@ -257,6 +257,22 @@ export default async function DashboardPage({
         })),
         recurring: allUpcomingBills,
         billsDueWithin7Days,
+        billsDueAmountCents,
+        expensesThisMonth: recurringTx.filter((t) => t.date.slice(0, 7) === currentMonthKey),
+        expensesBaseline: recurringTx.filter(
+          (t) => months6.includes(t.date.slice(0, 7)) && t.date.slice(0, 7) !== currentMonthKey,
+        ),
+        budgets: (budgets ?? []).map((b) => ({
+          categoryName: categories?.find((c) => c.id === b.category_id)?.name ?? "categoria",
+          spentCents: spentByCategoryIdMap.get(b.category_id) ?? 0,
+          budgetCents: b.amount_planned_cents,
+        })),
+        daysElapsedInMonth: now.getDate(),
+        daysInMonth: new Date(month.year, month.monthIndex + 1, 0).getDate(),
+        accountBalances: (accounts ?? []).map((a) => ({
+          name: a.name,
+          balanceCents: balanceByAccount.get(a.id) ?? 0,
+        })),
       })
     : [];
 
@@ -338,6 +354,26 @@ export default async function DashboardPage({
           </CardHeader>
           <CardContent>
             <DistributionBar data={categorySpend} />
+          </CardContent>
+        </Card>
+      </section>
+
+      <section>
+        <h3 className="mb-3">Saldo por conta</h3>
+        <Card size="sm">
+          <CardContent className="divide-y divide-border">
+            {accounts?.length ? (
+              accounts.map((account) => (
+                <div key={account.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+                  <span className="text-sm text-foreground">{account.name}</span>
+                  <span className="text-sm font-medium text-foreground">
+                    {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">Ainda não tem contas.</p>
+            )}
           </CardContent>
         </Card>
       </section>
@@ -599,26 +635,6 @@ export default async function DashboardPage({
           </CardHeader>
           <CardContent>
             <TopCategoriesLineChart trend={categoryTrendTop5} />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section>
-        <h3 className="mb-3">Saldo por conta</h3>
-        <Card size="sm">
-          <CardContent className="divide-y divide-border">
-            {accounts?.length ? (
-              accounts.map((account) => (
-                <div key={account.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
-                  <span className="text-sm text-foreground">{account.name}</span>
-                  <span className="text-sm font-medium text-foreground">
-                    {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground">Ainda não tem contas.</p>
-            )}
           </CardContent>
         </Card>
       </section>
