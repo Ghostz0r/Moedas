@@ -9,6 +9,14 @@ const dateFormatter = new Intl.DateTimeFormat("pt-PT", {
   year: "numeric",
 });
 
+const dateTimeFormatter = new Intl.DateTimeFormat("pt-PT", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 export function formatAmountCents(amountCents: number): string {
   return currencyFormatter.format(amountCents / 100);
 }
@@ -28,6 +36,14 @@ export function formatCompactAmountCents(amountCents: number): string {
 
 export function formatDate(isoDate: string): string {
   return dateFormatter.format(new Date(isoDate));
+}
+
+// For full timestamps (e.g. bank_connections.last_synced_at) — safe on a
+// timestamptz value (explicit offset, unlike the date-only footgun
+// documented in src/lib/month.ts) since there's no local-vs-UTC ambiguity
+// to round-trip through.
+export function formatDateTime(isoDateTime: string): string {
+  return dateTimeFormatter.format(new Date(isoDateTime));
 }
 
 // PT-PT input convention: "." for thousands, "," for decimals (e.g. "1.234,56").

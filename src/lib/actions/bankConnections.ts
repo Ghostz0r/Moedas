@@ -244,6 +244,11 @@ export async function handleAuthorizationCallback(
     connection.pending_sync_date_to ?? undefined,
   );
 
+  await supabase
+    .from("bank_connections")
+    .update({ last_synced_at: new Date().toISOString(), last_sync_type: "manual" })
+    .eq("id", bankConnectionId);
+
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/contas");
   revalidatePath("/transacoes");
@@ -274,6 +279,11 @@ export async function syncBankConnection(formData: FormData) {
 
   const session = await getSession(connection.session_id);
   await upsertAccountsAndTransactions(current.householdId, bankConnectionId, session.accounts_data, dateFrom, dateTo);
+
+  await supabase
+    .from("bank_connections")
+    .update({ last_synced_at: new Date().toISOString(), last_sync_type: "manual" })
+    .eq("id", bankConnectionId);
 
   revalidatePath("/definicoes/ligacoes-bancarias");
   revalidatePath("/transacoes");

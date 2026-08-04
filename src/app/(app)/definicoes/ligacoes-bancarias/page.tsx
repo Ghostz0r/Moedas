@@ -56,7 +56,7 @@ export default async function LigacoesBancariasPage({
 
   const { data: connections } = await supabase
     .from("bank_connections")
-    .select("id, institution_id, status, consent_expires_at, accounts(id, name)")
+    .select("id, institution_id, status, consent_expires_at, last_synced_at, last_sync_type, accounts(id, name)")
     .eq("household_id", current.householdId)
     .order("created_at", { ascending: false });
 
@@ -131,7 +131,12 @@ export default async function LigacoesBancariasPage({
                   )}
 
                   {conn.status === "active" && (
-                    <SyncConnectionForm bankConnectionId={conn.id} defaultDateFrom={defaultDateFromIso()} />
+                    <SyncConnectionForm
+                      bankConnectionId={conn.id}
+                      defaultDateFrom={defaultDateFromIso()}
+                      lastSyncedAt={conn.last_synced_at}
+                      lastSyncType={conn.last_sync_type}
+                    />
                   )}
                   <div className="flex items-center gap-2">
                     <div className={conn.status === "active" ? "" : "flex-1"}>
