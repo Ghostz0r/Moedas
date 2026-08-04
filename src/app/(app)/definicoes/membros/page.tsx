@@ -56,7 +56,7 @@ export default async function MembrosPage() {
           {membersWithEmail.map((member) => (
             <div
               key={member.user_id}
-              className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+              className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-2 text-sm">
                 <span className="font-medium text-foreground">{member.email}</span>

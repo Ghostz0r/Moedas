@@ -54,7 +54,7 @@ export default async function ContasPage() {
             accounts.map((account) => (
               <div
                 key={account.id}
-                className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+                className="flex flex-col gap-3 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
                   <p className="text-sm font-medium text-foreground">{account.name}</p>

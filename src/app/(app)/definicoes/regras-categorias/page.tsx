@@ -69,8 +69,11 @@ export default async function RegrasCategoriasPage({
             rules.map((rule) => {
               const category = rule.categories as unknown as { name: string } | null;
               return (
-                <div key={rule.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
-                  <p className="text-sm text-foreground">
+                <div
+                  key={rule.id}
+                  className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                >
+                  <p className="min-w-0 text-sm text-foreground">
                     Se a descrição{" "}
                     <span className="text-muted-foreground">
                       {MATCH_TYPE_LABELS[rule.match_type as keyof typeof MATCH_TYPE_LABELS]}
@@ -160,7 +163,7 @@ export default async function RegrasCategoriasPage({
       </Card>
 
       <form action={applyCategoryRulesToUncategorized}>
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" className="h-auto max-w-full py-2 text-center whitespace-normal">
           Aplicar regras a transações existentes sem categoria
         </Button>
       </form>
