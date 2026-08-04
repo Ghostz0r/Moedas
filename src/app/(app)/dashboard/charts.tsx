@@ -26,7 +26,6 @@ import type { BalancePoint, CategoryTotal, CategoryTrend, MonthlyFlow } from "@/
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
-import { CategoryIcon } from "@/lib/categoryIcons";
 import { cn } from "@/lib/utils";
 
 // Validated dataviz palette — see the dataviz skill's references/palette.md.
@@ -306,15 +305,16 @@ export function CategoryStackedChart({ trend }: { trend: CategoryTrend }) {
 }
 
 // ---------------------------------------------------------------------------
-// Top categories — small multiples (one compact sparkline per category),
-// not N overlaid lines on a single chart. Two reasons: the validated
-// categorical palette only has 4 safe hues (see dataviz skill), and 5+
-// overlapping lines reads as a "spaghetti chart" well before that anyway.
-// Small multiples sidestep both — each panel is single-series, so no
-// categorical color is needed, and each category's own trajectory is easy
-// to read on its own axis instead of competing for attention.
+// Top 5 categories — single multi-line chart. The validated categorical
+// palette only guarantees 4 safe hues (see dataviz skill), so the 5th line
+// reuses the 1st line's hue; a dashed stroke on the reused line is the
+// secondary (non-color) encoding that keeps the pair distinguishable for
+// colorblind readers, on top of the legend and direct hover labels.
 // ---------------------------------------------------------------------------
-export function TopCategoriesSparklines({ trend, limit = 5 }: { trend: CategoryTrend; limit?: number }) {
+const topCategoryColor = (index: number) => STACK_COLORS[index % STACK_COLORS.length];
+const topCategoryDash = (index: number) => (index >= STACK_COLORS.length ? "6 4" : undefined);
+
+export function TopCategoriesLineChart({ trend, limit = 5 }: { trend: CategoryTrend; limit?: number }) {
   const { categories, months } = trend;
   const topCategories = categories.filter((c) => c !== "Outras").slice(0, limit);
 
@@ -322,52 +322,63 @@ export function TopCategoriesSparklines({ trend, limit = 5 }: { trend: CategoryT
     return <p className="text-sm text-muted-foreground">Sem despesas registadas neste período.</p>;
   }
 
-  const sparklineConfig = { value: { label: "Gasto" } } satisfies ChartConfig;
+  const config = Object.fromEntries(
+    topCategories.map((c, i) => [c, { label: c, color: topCategoryColor(i) }]),
+  ) satisfies ChartConfig;
+
+  const data = months.map((m) => {
+    const point: Record<string, number | string> = { label: m.label };
+    for (const c of topCategories) point[c] = m.values[c] ?? 0;
+    return point;
+  });
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      {topCategories.map((category, i) => {
-        const series = months.map((m) => ({ label: m.label, value: m.values[category] ?? 0 }));
-        const total = series.reduce((sum, p) => sum + p.value, 0);
-        const gradientId = `top-category-sparkline-${i}`;
-
-        return (
-          <Card key={category} size="sm">
-            <CardContent className="flex flex-col gap-2">
-              <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                <CategoryIcon name={category} className="size-3.5 shrink-0" />
-                <span className="truncate">{category}</span>
-              </span>
-              <span className="font-numeric text-lg font-semibold text-foreground">
-                {formatAmountCents(total)}
-              </span>
-              <ChartContainer config={sparklineConfig} className="aspect-auto h-12 w-full">
-                <AreaChart data={series} margin={{ left: 0, right: 0, top: 2, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={SEQUENTIAL[2]} stopOpacity={0.22} />
-                      <stop offset="100%" stopColor={SEQUENTIAL[2]} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <ChartTooltip
-                    content={<ChartTooltipContent hideLabel formatter={(value) => formatAmountCents(Number(value))} />}
+    <ChartContainer config={config} className="aspect-auto h-72 w-full">
+      <LineChart data={data} margin={{ left: 4, right: 4, top: 4, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--border)" />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+        <YAxis
+          tickLine={false}
+          axisLine={false}
+          tickMargin={8}
+          width={64}
+          tickFormatter={(v) => formatCompactAmountCents(v)}
+        />
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              formatter={(value, name, item) => (
+                <>
+                  <div
+                    className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: item.color }}
                   />
-                  <Area
-                    dataKey="value"
-                    type="monotone"
-                    stroke={SEQUENTIAL[2]}
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill={`url(#${gradientId})`}
-                  />
-                </AreaChart>
-              </ChartContainer>
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
+                  <div className="flex flex-1 items-center justify-between gap-4 leading-none">
+                    <span className="text-muted-foreground">{name}</span>
+                    <span className="font-mono font-medium text-foreground tabular-nums">
+                      {formatAmountCents(Number(value))}
+                    </span>
+                  </div>
+                </>
+              )}
+            />
+          }
+        />
+        <ChartLegend content={<ChartLegendContent />} />
+        {topCategories.map((c, i) => (
+          <Line
+            key={c}
+            dataKey={c}
+            type="monotone"
+            stroke={topCategoryColor(i)}
+            strokeWidth={2}
+            strokeDasharray={topCategoryDash(i)}
+            dot={{ r: 3, strokeWidth: 0, fill: topCategoryColor(i) }}
+            activeDot={{ r: 5 }}
+          />
+        ))}
+      </LineChart>
+    </ChartContainer>
   );
 }
 

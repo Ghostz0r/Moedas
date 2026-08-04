@@ -38,7 +38,7 @@ import {
   ExpenseTrendChart,
   HeroNetWorth,
   KpiTile,
-  TopCategoriesSparklines,
+  TopCategoriesLineChart,
   TrendLineChart,
 } from "./charts";
 import { InsightsSection } from "./InsightsSection";
@@ -599,8 +599,14 @@ export default async function DashboardPage({
       </section>
 
       <section>
-        <h3 className="mb-3">Top 5 categorias (6 meses)</h3>
-        <TopCategoriesSparklines trend={categoryTrendTop5} />
+        <Card>
+          <CardHeader>
+            <CardTitle>Top 5 categorias (6 meses)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <TopCategoriesLineChart trend={categoryTrendTop5} />
+          </CardContent>
+        </Card>
       </section>
 
       <section>
