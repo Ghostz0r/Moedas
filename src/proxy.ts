@@ -52,6 +52,13 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // /api/v1/* is excluded deliberately: it's the Bearer-token API (mobile
+    // app + the API-driven web pages, see requireHouseholdFromRequest in
+    // src/server/auth.ts), which has no cookie session to check here — a
+    // cookie-less request would otherwise hit the `!user` branch below and
+    // get an HTML redirect to /login instead of a clean 401 JSON body.
+    // /api/bank/* and /api/export/* stay covered — both are only ever hit
+    // from an already-cookied browser context.
+    "/((?!_next/static|_next/image|favicon.ico|api/v1|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

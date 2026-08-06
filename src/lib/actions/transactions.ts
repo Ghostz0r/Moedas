@@ -3,51 +3,32 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { parseAmountToCents } from "@/lib/format";
+import * as transactionsService from "@/server/services/transactions";
+
+// Thin FormData adapters — the actual logic lives in
+// src/server/services/transactions.ts, shared with the /api/v1/transactions
+// Route Handler (see the "Second API client" section of the project's
+// api-mobile plan). This file's only job is: parse FormData, get a
+// cookie-authenticated ctx, call the service, do the Next-specific
+// housekeeping (revalidatePath). Errors thrown by the service are
+// ServiceError (extends Error), so this is a drop-in for
+// src/lib/runServerAction.ts's existing message-passing behavior.
 
 export async function createTransaction(formData: FormData) {
   const current = await requireHousehold();
-
-  const accountId = String(formData.get("accountId") ?? "");
-  const categoryId = String(formData.get("categoryId") ?? "") || null;
-  const date = String(formData.get("date") ?? "");
-  const kind = String(formData.get("kind") ?? "expense"); // "expense" | "income"
-  const rawAmount = String(formData.get("amount") ?? "");
-  const description = String(formData.get("description") ?? "").trim() || null;
-
-  if (!accountId || !date || !rawAmount) {
-    throw new Error("Preencha conta, data e valor.");
-  }
-
-  let amountCents: number;
-  try {
-    amountCents = parseAmountToCents(rawAmount);
-  } catch {
-    throw new Error("Valor inválido. Use o formato 0,00.");
-  }
-
-  if (amountCents <= 0) {
-    throw new Error("O valor deve ser positivo.");
-  }
-
-  if (kind === "expense") {
-    amountCents = -amountCents;
-  }
-
   const supabase = await createClient();
-  const { error } = await supabase.from("transactions").insert({
-    household_id: current.householdId,
-    account_id: accountId,
-    category_id: categoryId,
-    date,
-    amount_cents: amountCents,
-    description,
-    source: "manual",
-  });
 
-  if (error) {
-    throw new Error("Não foi possível registar a transação.");
-  }
+  await transactionsService.createTransaction(
+    { supabase, householdId: current.householdId },
+    {
+      accountId: String(formData.get("accountId") ?? ""),
+      categoryId: String(formData.get("categoryId") ?? "") || null,
+      date: String(formData.get("date") ?? ""),
+      kind: (String(formData.get("kind") ?? "expense")) as "expense" | "income",
+      amount: String(formData.get("amount") ?? ""),
+      description: String(formData.get("description") ?? ""),
+    },
+  );
 
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
@@ -59,23 +40,13 @@ export async function createTransaction(formData: FormData) {
 // not rendering this control on a transaction that already has splits.
 export async function updateTransactionCategory(formData: FormData) {
   const current = await requireHousehold();
-  const transactionId = String(formData.get("transactionId") ?? "");
-  const categoryId = String(formData.get("categoryId") ?? "") || null;
-
-  if (!transactionId) {
-    throw new Error("Transação em falta.");
-  }
-
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("transactions")
-    .update({ category_id: categoryId })
-    .eq("id", transactionId)
-    .eq("household_id", current.householdId);
 
-  if (error) {
-    throw new Error("Não foi possível atualizar a categoria.");
-  }
+  await transactionsService.updateTransactionCategory(
+    { supabase, householdId: current.householdId },
+    String(formData.get("transactionId") ?? ""),
+    String(formData.get("categoryId") ?? "") || null,
+  );
 
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
@@ -83,18 +54,12 @@ export async function updateTransactionCategory(formData: FormData) {
 
 export async function deleteTransaction(formData: FormData) {
   const current = await requireHousehold();
-  const transactionId = String(formData.get("transactionId") ?? "");
-
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("transactions")
-    .delete()
-    .eq("id", transactionId)
-    .eq("household_id", current.householdId);
 
-  if (error) {
-    throw new Error("Não foi possível eliminar a transação.");
-  }
+  await transactionsService.deleteTransaction(
+    { supabase, householdId: current.householdId },
+    String(formData.get("transactionId") ?? ""),
+  );
 
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
