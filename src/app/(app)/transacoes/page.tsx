@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { ArrowDown, ArrowUp, Receipt, SplitSquareHorizontal, Trash2, Undo2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { requireHousehold } from "@/lib/household";
 import { deleteTransaction } from "@/lib/actions/transactions";
 import { clearTransactionSplits } from "@/lib/actions/splits";
+import { apiFetch } from "@/lib/apiClient";
+import type { TransactionRow } from "@/server/services/transactions";
+import type { AccountWithBalance } from "@/server/services/accounts";
 import { formatAmountCents, formatDate } from "@/lib/format";
 import { ImportarCsv } from "./ImportarCsv";
 import { SplitTransactionDialog } from "./SplitTransactionDialog";
@@ -83,50 +84,42 @@ export default async function TransacoesPage({
   const filters: SearchParams = Object.fromEntries(
     Object.entries(rawFilters).filter(([, v]) => v && v !== "__all__"),
   );
-  const current = await requireHousehold();
-  const supabase = await createClient();
 
   const page = Math.max(1, Number(filters.pagina) || 1);
-  const offset = (page - 1) * PAGE_SIZE;
 
-  // Whitelist the sort column before it ever reaches Supabase — never pass
-  // a raw query param straight into .order().
+  // Whitelist the sort column before it's sent to the API — never pass a
+  // raw query param straight through (the API whitelists it again too,
+  // server-side, but keep this local check since it also drives the sort
+  // link UI's active/direction state below).
   const sortColumn: SortColumn = (SORTABLE_COLUMNS as readonly string[]).includes(filters.sort ?? "")
     ? (filters.sort as SortColumn)
     : "date";
   const sortAscending = filters.dir === "asc";
 
-  let query = supabase
-    .from("transactions")
-    .select(
-      "id, date, amount_cents, description, category_id, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
-      { count: "exact" },
-    )
-    .eq("household_id", current.householdId);
+  // Fetched through the internal API instead of querying Supabase directly
+  // — see the "Second API client" section of the api-mobile plan.
+  const txParams = new URLSearchParams();
+  if (filters.q) txParams.set("q", filters.q);
+  if (filters.conta) txParams.set("accountId", filters.conta);
+  if (filters.categoria) txParams.set("categoryId", filters.categoria);
+  if (filters.tipo === "despesa") txParams.set("type", "expense");
+  if (filters.tipo === "receita") txParams.set("type", "income");
+  if (filters.de) txParams.set("from", filters.de);
+  if (filters.ate) txParams.set("to", filters.ate);
+  txParams.set("sort", sortColumn);
+  txParams.set("dir", sortAscending ? "asc" : "desc");
+  txParams.set("page", String(page));
+  txParams.set("pageSize", String(PAGE_SIZE));
 
-  if (filters.q) query = query.ilike("description", `%${filters.q}%`);
-  if (filters.conta) query = query.eq("account_id", filters.conta);
-  if (filters.categoria) query = query.eq("category_id", filters.categoria);
-  if (filters.tipo === "despesa") query = query.lt("amount_cents", 0);
-  if (filters.tipo === "receita") query = query.gte("amount_cents", 0);
-  if (filters.de) query = query.gte("date", filters.de);
-  if (filters.ate) query = query.lte("date", filters.ate);
-
-  const [{ data: transactions, count }, { data: accounts }, { data: categories }] = await Promise.all([
-    query.order(sortColumn, { ascending: sortAscending }).range(offset, offset + PAGE_SIZE - 1),
-    supabase
-      .from("accounts")
-      .select("id, name")
-      .eq("household_id", current.householdId)
-      .order("name"),
-    supabase
-      .from("categories")
-      .select("id, name, type")
-      .eq("household_id", current.householdId)
-      .order("name"),
+  const [{ items: transactions, total: count }, accounts, categories] = await Promise.all([
+    apiFetch<{ items: TransactionRow[]; page: number; pageSize: number; total: number }>(
+      `/api/v1/transactions?${txParams.toString()}`,
+    ),
+    apiFetch<AccountWithBalance[]>("/api/v1/accounts"),
+    apiFetch<{ id: string; name: string; type: string; parentId: string | null }[]>("/api/v1/categories"),
   ]);
 
-  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const hasFilters = Boolean(filters.q || filters.conta || filters.categoria || filters.tipo || filters.de || filters.ate);
 
   const exportParams = new URLSearchParams();
@@ -286,15 +279,10 @@ export default async function TransacoesPage({
         <CardContent>
           {transactions?.length ? (
             transactions.map((tx, i) => {
-              const account = tx.accounts as unknown as { name: string } | null;
-              const category = tx.categories as unknown as { name: string } | null;
-              const splits = tx.transaction_splits as unknown as
-                | { category_id: string; amount_cents: number; categories: { name: string } | null }[]
-                | null;
-              const isSplit = (splits?.length ?? 0) > 0;
+              const isSplit = tx.splits.length > 0;
               const categoryLabel = isSplit
-                ? splits!.map((s) => s.categories?.name ?? "—").join(", ")
-                : category?.name;
+                ? tx.splits.map((s) => s.categoryName ?? "—").join(", ")
+                : tx.categoryName;
               const showDayHeader = groupByDay && (i === 0 || transactions[i - 1].date !== tx.date);
 
               return (
@@ -318,17 +306,17 @@ export default async function TransacoesPage({
                       ) : (
                         <InlineCategorySelect
                           transactionId={tx.id}
-                          categoryId={tx.category_id}
-                          categoryName={category?.name ?? null}
+                          categoryId={tx.categoryId}
+                          categoryName={tx.categoryName}
                           categories={categories ?? []}
                         />
                       )}
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-foreground">
-                          {tx.description || category?.name || "Sem descrição"}
+                          {tx.description || tx.categoryName || "Sem descrição"}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {formatDate(tx.date)} · {account?.name}
+                          {formatDate(tx.date)} · {tx.accountName}
                           {categoryLabel ? ` · ${isSplit ? "Dividida: " : ""}${categoryLabel}` : ""}
                         </p>
                       </div>
@@ -336,22 +324,20 @@ export default async function TransacoesPage({
                     <div className="flex shrink-0 items-center gap-2">
                       <span
                         className={
-                          tx.amount_cents < 0
+                          tx.amountCents < 0
                             ? "text-sm font-medium text-foreground"
                             : "text-sm font-medium text-success"
                         }
                       >
-                        {tx.amount_cents < 0 ? "" : "+"}
-                        {formatAmountCents(tx.amount_cents)}
+                        {tx.amountCents < 0 ? "" : "+"}
+                        {formatAmountCents(tx.amountCents)}
                       </span>
                       <div className="flex items-center gap-1 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
                         <SplitTransactionDialog
                           transactionId={tx.id}
-                          amountCents={tx.amount_cents}
+                          amountCents={tx.amountCents}
                           categories={categories ?? []}
-                          existingSplits={
-                            splits?.map((s) => ({ categoryId: s.category_id, amountCents: s.amount_cents })) ?? []
-                          }
+                          existingSplits={tx.splits.map((s) => ({ categoryId: s.categoryId, amountCents: s.amountCents }))}
                         />
                         {isSplit && (
                         <form action={clearTransactionSplits}>
@@ -375,7 +361,7 @@ export default async function TransacoesPage({
                         description={
                           <>
                             Esta ação elimina permanentemente a transação{" "}
-                            <strong>{tx.description || category?.name || "sem descrição"}</strong> de{" "}
+                            <strong>{tx.description || tx.categoryName || "sem descrição"}</strong> de{" "}
                             {formatDate(tx.date)} e não pode ser desfeita.
                           </>
                         }

@@ -1,7 +1,7 @@
 import { Wallet } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { requireHousehold } from "@/lib/household";
 import { deleteAccount } from "@/lib/actions/accounts";
+import { apiFetch } from "@/lib/apiClient";
+import type { AccountWithBalance } from "@/server/services/accounts";
 import { WipeTransactionsDialog } from "./WipeTransactionsDialog";
 import { CreateAccountForm } from "./CreateAccountForm";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
@@ -12,32 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default async function ContasPage() {
-  const current = await requireHousehold();
-  const supabase = await createClient();
-
-  const [{ data: accounts }, { data: transactions }] = await Promise.all([
-    supabase
-      .from("accounts")
-      .select("id, name, type, source, opening_balance_cents")
-      .eq("household_id", current.householdId)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("transactions")
-      .select("account_id, amount_cents")
-      .eq("household_id", current.householdId),
-  ]);
-
-  // Balance = opening_balance_cents (an anchor to a known-good real balance,
-  // reconciled after Enable Banking syncs / balance-aware CSV imports) plus
-  // whatever transaction history is actually on file — see the migration
-  // that added the column for why a pure transaction sum isn't enough.
-  const balanceByAccount = new Map<string, number>();
-  for (const account of accounts ?? []) {
-    balanceByAccount.set(account.id, account.opening_balance_cents);
-  }
-  for (const tx of transactions ?? []) {
-    balanceByAccount.set(tx.account_id, (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents);
-  }
+  // Fetched through the internal API (GET /api/v1/accounts) instead of
+  // querying Supabase directly — see the "Second API client" section of
+  // the api-mobile plan. The write actions below (create/delete/wipe/
+  // setDebtInfo) don't have Route Handlers yet (Phase 1 scoped mobile/API
+  // to read-only accounts), so they still call the service layer directly.
+  const accounts = await apiFetch<AccountWithBalance[]>("/api/v1/accounts");
 
   return (
     <div className="flex flex-col gap-8">
@@ -69,7 +49,7 @@ export default async function ContasPage() {
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="text-sm font-medium text-foreground">
-                    {formatAmountCents(balanceByAccount.get(account.id) ?? 0)}
+                    {formatAmountCents(account.balanceCents)}
                   </span>
                   <WipeTransactionsDialog accountId={account.id} accountName={account.name} />
                   <ConfirmDeleteDialog

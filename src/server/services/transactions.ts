@@ -5,6 +5,8 @@ import { ServiceError } from "@/server/http";
 
 export type ServiceContext = { supabase: SupabaseClient; householdId: string };
 
+export type TransactionSplit = { categoryId: string; amountCents: number; categoryName: string | null };
+
 export type TransactionRow = {
   id: string;
   date: string;
@@ -15,7 +17,11 @@ export type TransactionRow = {
   categoryId: string | null;
   categoryName: string | null;
   source: string;
+  splits: TransactionSplit[];
 };
+
+export const SORTABLE_COLUMNS = ["date", "description", "amount_cents"] as const;
+export type SortColumn = (typeof SORTABLE_COLUMNS)[number];
 
 export type ListTransactionsFilters = {
   accountId?: string;
@@ -26,6 +32,8 @@ export type ListTransactionsFilters = {
   q?: string;
   page?: number;
   pageSize?: number;
+  sort?: SortColumn;
+  ascending?: boolean;
 };
 
 function mapTransactionRow(row: {
@@ -38,6 +46,9 @@ function mapTransactionRow(row: {
   source: string;
   accounts: { name: string } | { name: string }[] | null;
   categories: { name: string } | { name: string }[] | null;
+  transaction_splits:
+    | { category_id: string; amount_cents: number; categories: { name: string } | { name: string }[] | null }[]
+    | null;
 }): TransactionRow {
   const account = Array.isArray(row.accounts) ? row.accounts[0] : row.accounts;
   const category = Array.isArray(row.categories) ? row.categories[0] : row.categories;
@@ -51,6 +62,10 @@ function mapTransactionRow(row: {
     categoryId: row.category_id,
     categoryName: category?.name ?? null,
     source: row.source,
+    splits: (row.transaction_splits ?? []).map((s) => {
+      const splitCategory = Array.isArray(s.categories) ? s.categories[0] : s.categories;
+      return { categoryId: s.category_id, amountCents: s.amount_cents, categoryName: splitCategory?.name ?? null };
+    }),
   };
 }
 
@@ -59,11 +74,12 @@ export async function listTransactions(ctx: ServiceContext, filters: ListTransac
   const pageSize = filters.pageSize && filters.pageSize > 0 && filters.pageSize <= 100 ? filters.pageSize : 25;
   const rangeFrom = (page - 1) * pageSize;
   const rangeTo = rangeFrom + pageSize - 1;
+  const sortColumn: SortColumn = filters.sort && SORTABLE_COLUMNS.includes(filters.sort) ? filters.sort : "date";
 
   let query = ctx.supabase
     .from("transactions")
     .select(
-      "id, date, amount_cents, description, account_id, category_id, source, accounts(name), categories(name)",
+      "id, date, amount_cents, description, account_id, category_id, source, accounts(name), categories(name), transaction_splits(category_id, amount_cents, categories(name))",
       { count: "exact" },
     )
     .eq("household_id", ctx.householdId);
@@ -77,7 +93,7 @@ export async function listTransactions(ctx: ServiceContext, filters: ListTransac
   if (filters.q) query = query.ilike("description", `%${filters.q}%`);
 
   const { data, error, count } = await query
-    .order("date", { ascending: false })
+    .order(sortColumn, { ascending: filters.ascending ?? false })
     .range(rangeFrom, rangeTo);
 
   if (error) {

@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = request.nextUrl;
     const typeParam = searchParams.get("type");
 
+    const sortParam = searchParams.get("sort");
+
     const result = await transactionsService.listTransactions(
       { supabase: auth.household.supabase, householdId: auth.household.householdId },
       {
@@ -32,6 +34,10 @@ export async function GET(request: NextRequest) {
         q: searchParams.get("q") ?? undefined,
         page: Number(searchParams.get("page")) || undefined,
         pageSize: Number(searchParams.get("pageSize")) || undefined,
+        sort: (transactionsService.SORTABLE_COLUMNS as readonly string[]).includes(sortParam ?? "")
+          ? (sortParam as transactionsService.SortColumn)
+          : undefined,
+        ascending: searchParams.get("dir") === "asc",
       },
     );
 
