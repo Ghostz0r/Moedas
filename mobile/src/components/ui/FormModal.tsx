@@ -1,5 +1,6 @@
 import { Modal, StyleSheet, Text, View } from "react-native";
-import { colors, radius, spacing } from "../../theme";
+import { useTheme } from "../../lib/ThemeContext";
+import { radius, spacing } from "../../theme";
 import { Button } from "./Button";
 
 // Shared shell for the app's many create/edit bottom-of-screen dialogs
@@ -26,13 +27,14 @@ export function FormModal({
   extraAction?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { colors } = useTheme();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.title}>{title}</Text>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+        <View style={[styles.modal, { backgroundColor: colors.card }]}>
+          <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
           {children}
-          {error && <Text style={styles.error}>{error}</Text>}
+          {error && <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text>}
           <View style={styles.actions}>
             <View style={styles.extraActionSlot}>{extraAction}</View>
             <Button variant="ghost" size="sm" onPress={onClose} disabled={isSubmitting}>
@@ -49,10 +51,10 @@ export function FormModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
-  modal: { backgroundColor: colors.card, borderRadius: radius.xxl, padding: spacing.xl, width: "100%" },
-  title: { fontFamily: "Inter_700Bold", fontSize: 17, color: colors.foreground, marginBottom: spacing.md },
-  error: { color: colors.destructive, fontSize: 13, marginTop: spacing.sm, fontFamily: "Inter_400Regular" },
+  backdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modal: { borderRadius: radius.xxl, padding: spacing.xl, width: "100%" },
+  title: { fontFamily: "Inter_700Bold", fontSize: 17, marginBottom: spacing.md },
+  error: { fontSize: 13, marginTop: spacing.sm, fontFamily: "Inter_400Regular" },
   actions: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.lg },
   extraActionSlot: { marginRight: "auto" },
   submitButton: { minWidth: 84 },

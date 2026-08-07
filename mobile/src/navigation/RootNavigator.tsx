@@ -2,10 +2,10 @@ import { View } from "react-native";
 import { NavigationContainer, DefaultTheme, DarkTheme, type NavigatorScreenParams } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { PainelScreen } from "../screens/PainelScreen";
-import { TransacoesScreen } from "../screens/TransacoesScreen";
 import { ContasScreen } from "../screens/ContasScreen";
 import { DefinicoesScreen } from "../screens/DefinicoesScreen";
 import { MaisStackNavigator, type MaisStackParamList } from "./MaisStackNavigator";
+import { TransacoesStackNavigator, type TransacoesStackParamList } from "./TransacoesStackNavigator";
 import { CustomTabBar } from "./CustomTabBar";
 import { navigationRef } from "./navigationRef";
 import { FAB, type FABOption } from "../components/ui/FAB";
@@ -13,7 +13,7 @@ import { useTheme } from "../lib/ThemeContext";
 
 export type RootTabParamList = {
   Painel: undefined;
-  "Transações": { openCreate?: boolean } | undefined;
+  "Transações": NavigatorScreenParams<TransacoesStackParamList>;
   Contas: undefined;
   Mais: NavigatorScreenParams<MaisStackParamList>;
   "Definições": undefined;
@@ -27,7 +27,7 @@ function GlobalFAB() {
       key: "transaction",
       label: "Nova transação",
       icon: "swap-horizontal",
-      onPress: () => navigationRef.navigate("Transações", { openCreate: true }),
+      onPress: () => navigationRef.navigate("Transações", { screen: "TransacoesList", params: { openCreate: true } }),
     },
     {
       key: "budget",
@@ -71,7 +71,7 @@ export function RootNavigator() {
       <View style={{ flex: 1 }}>
         <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <CustomTabBar {...props} />}>
           <Tab.Screen name="Painel" component={PainelScreen} />
-          <Tab.Screen name="Transações" component={TransacoesScreen} />
+          <Tab.Screen name="Transações" component={TransacoesStackNavigator} />
           <Tab.Screen name="Contas" component={ContasScreen} />
           <Tab.Screen name="Mais" component={MaisStackNavigator} />
           <Tab.Screen name="Definições" component={DefinicoesScreen} />

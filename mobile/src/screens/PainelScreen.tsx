@@ -115,7 +115,11 @@ export function PainelScreen() {
           </LinearGradient>
 
           <View style={styles.quickActions}>
-            <QuickAction icon="add-circle" label="Adicionar" onPress={() => navigation.navigate("Transações", { openCreate: true })} />
+            <QuickAction
+              icon="add-circle"
+              label="Adicionar"
+              onPress={() => navigation.navigate("Transações", { screen: "TransacoesList", params: { openCreate: true } })}
+            />
             <QuickAction icon="pie-chart" label="Orçamentos" onPress={() => navigation.navigate("Mais", { screen: "Orcamentos" })} />
             <QuickAction icon="wallet" label="Contas" onPress={() => navigation.navigate("Contas")} />
           </View>

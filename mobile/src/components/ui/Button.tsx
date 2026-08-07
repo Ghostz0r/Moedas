@@ -1,5 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
-import { colors, radius, spacing } from "../../theme";
+import { useTheme } from "../../lib/ThemeContext";
+import type { ThemeColors } from "../../theme";
+import { radius, spacing } from "../../theme";
 
 type Variant = "primary" | "outline" | "ghost" | "destructive";
 type Size = "default" | "sm";
@@ -23,6 +25,8 @@ export function Button({
   loading?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const variantStyles = makeVariantStyles(colors);
   const isDisabled = disabled || loading;
 
   return (
@@ -47,12 +51,14 @@ export function Button({
   );
 }
 
-const variantStyles: Record<Variant, { container: object; text: object }> = {
-  primary: { container: { backgroundColor: colors.primary }, text: { color: colors.primaryForeground } },
-  outline: { container: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.primary }, text: { color: colors.primary } },
-  ghost: { container: { backgroundColor: "transparent" }, text: { color: colors.foreground } },
-  destructive: { container: { backgroundColor: colors.destructive }, text: { color: colors.primaryForeground } },
-};
+function makeVariantStyles(colors: ThemeColors): Record<Variant, { container: object; text: object }> {
+  return {
+    primary: { container: { backgroundColor: colors.primary }, text: { color: colors.primaryForeground } },
+    outline: { container: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.primary }, text: { color: colors.primary } },
+    ghost: { container: { backgroundColor: "transparent" }, text: { color: colors.foreground } },
+    destructive: { container: { backgroundColor: colors.destructive }, text: { color: colors.primaryForeground } },
+  };
+}
 
 const styles = StyleSheet.create({
   base: {
