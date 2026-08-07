@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Moedas",
+  title: process.env.NEXT_PUBLIC_APP_NAME ?? "Moedas",
   description: "Gestão financeira familiar",
 };
 

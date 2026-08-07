@@ -16,7 +16,7 @@ export default async function LoginPage({
     <div className="flex flex-1 items-center justify-center bg-muted/40 px-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Moedas</CardTitle>
+          <CardTitle className="text-xl">{process.env.NEXT_PUBLIC_APP_NAME ?? "Moedas"}</CardTitle>
           <CardDescription>Inicie sessão para aceder à sua conta.</CardDescription>
         </CardHeader>
         <CardContent>
