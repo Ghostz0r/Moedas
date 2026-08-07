@@ -10,6 +10,9 @@ export type AccountWithBalance = {
   currency: string;
   source: string;
   balanceCents: number;
+  sortOrder: number;
+  bankConnectionStatus: string | null;
+  lastSyncedAt: string | null;
 };
 
 // Centralizes the balance calc previously duplicated separately in
@@ -23,8 +26,9 @@ export async function listAccountsWithBalances(ctx: ServiceContext): Promise<Acc
   const [{ data: accounts, error: accountsError }, { data: transactions, error: txError }] = await Promise.all([
     ctx.supabase
       .from("accounts")
-      .select("id, name, type, currency, source, opening_balance_cents")
+      .select("id, name, type, currency, source, opening_balance_cents, sort_order, bank_connections(status, last_synced_at)")
       .eq("household_id", ctx.householdId)
+      .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
     ctx.supabase
       .from("transactions")
@@ -44,14 +48,38 @@ export async function listAccountsWithBalances(ctx: ServiceContext): Promise<Acc
     balanceByAccount.set(tx.account_id, (balanceByAccount.get(tx.account_id) ?? 0) + tx.amount_cents);
   }
 
-  return (accounts ?? []).map((account) => ({
-    id: account.id,
-    name: account.name,
-    type: account.type,
-    currency: account.currency,
-    source: account.source,
-    balanceCents: balanceByAccount.get(account.id) ?? 0,
-  }));
+  return (accounts ?? []).map((account) => {
+    const connection = Array.isArray(account.bank_connections) ? account.bank_connections[0] : account.bank_connections;
+    return {
+      id: account.id,
+      name: account.name,
+      type: account.type,
+      currency: account.currency,
+      source: account.source,
+      balanceCents: balanceByAccount.get(account.id) ?? 0,
+      sortOrder: account.sort_order,
+      bankConnectionStatus: connection?.status ?? null,
+      lastSyncedAt: connection?.last_synced_at ?? null,
+    };
+  });
+}
+
+// Persists a new drag-and-drop order from the mobile Accounts screen.
+// Ids not belonging to this household simply match zero rows (still scoped
+// by household_id) rather than erroring — same posture as the rest of this
+// file's update/delete calls.
+export async function reorderAccounts(ctx: { supabase: SupabaseClient; householdId: string }, orderedIds: string[]) {
+  if (orderedIds.length === 0) return;
+
+  const results = await Promise.all(
+    orderedIds.map((id, index) =>
+      ctx.supabase.from("accounts").update({ sort_order: index }).eq("id", id).eq("household_id", ctx.householdId),
+    ),
+  );
+
+  if (results.some((r) => r.error)) {
+    throw new ServiceError("Não foi possível reordenar as contas.", 500);
+  }
 }
 
 export async function createAccount(
