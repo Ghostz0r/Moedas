@@ -6,7 +6,7 @@ import { colors, radius, spacing } from "../theme";
 import { Card } from "../components/ui/Card";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
 
-const ITEMS: { label: string; screen: keyof MaisStackParamList }[] = [
+const ITEMS: { label: string; screen: Exclude<keyof MaisStackParamList, "MaisMenu" | "BudgetDetails"> }[] = [
   { label: "Orçamentos", screen: "Orcamentos" },
   { label: "Objetivos", screen: "Objetivos" },
   { label: "Dívidas", screen: "Dividas" },
