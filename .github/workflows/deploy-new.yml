@@ -1,0 +1,22 @@
+name: Deploy (new.vendora.pt)
+
+on:
+  push:
+    branches: [api-mobile]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to VPS (api-mobile branch)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd ~/Moedas-new
+            git fetch origin api-mobile
+            git checkout api-mobile
+            git reset --hard origin/api-mobile
+            docker compose -f docker-compose.new.yml up -d --build
