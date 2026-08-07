@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { SplitSquareHorizontal } from "lucide-react";
-import { setTransactionSplits, type SplitInput } from "@/lib/actions/splits";
+import { setTransactionSplits } from "@/lib/actions/splits";
+import type { SplitInput } from "@/server/services/splits";
 import { runServerAction } from "@/lib/runServerAction";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";

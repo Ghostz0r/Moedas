@@ -1,6 +1,7 @@
 import "server-only";
 import { resolveMonth } from "@/lib/month";
 import { spendByCategoryId } from "@/lib/analytics";
+import { parseAmountToCents } from "@/lib/format";
 import { ServiceError } from "@/server/http";
 import type { ServiceContext } from "@/server/services/transactions";
 
@@ -49,4 +50,77 @@ export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string)
       spentCents: spentByCategory.get(b.category_id) ?? 0,
     };
   });
+}
+
+export async function setBudget(
+  ctx: ServiceContext,
+  input: { categoryId: string; month: string; amount: string; rollover?: boolean },
+) {
+  if (!input.categoryId || !input.month || !input.amount) {
+    throw new ServiceError("Preencha categoria, mês e valor.", 400);
+  }
+
+  let amountCents: number;
+  try {
+    amountCents = parseAmountToCents(input.amount);
+  } catch {
+    throw new ServiceError("Valor inválido. Use o formato 0,00.", 400);
+  }
+  if (amountCents <= 0) {
+    throw new ServiceError("O valor deve ser positivo.", 400);
+  }
+
+  const { error } = await ctx.supabase.from("budgets").upsert(
+    {
+      household_id: ctx.householdId,
+      category_id: input.categoryId,
+      month: input.month,
+      amount_planned_cents: amountCents,
+      rollover: input.rollover ?? false,
+    },
+    { onConflict: "household_id,category_id,month" },
+  );
+
+  if (error) {
+    throw new ServiceError("Não foi possível guardar o orçamento.", 500);
+  }
+}
+
+export async function deleteBudget(ctx: ServiceContext, budgetId: string) {
+  const { error } = await ctx.supabase
+    .from("budgets")
+    .delete()
+    .eq("id", budgetId)
+    .eq("household_id", ctx.householdId);
+
+  if (error) {
+    throw new ServiceError("Não foi possível eliminar o orçamento.", 500);
+  }
+}
+
+export async function copyPreviousMonthBudgets(ctx: ServiceContext, month: string) {
+  if (!month) {
+    throw new ServiceError("Mês em falta.", 400);
+  }
+
+  const [year, m] = month.split("-").map(Number);
+  const prevDate = new Date(year, m - 2, 1);
+  const previousMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}-01`;
+
+  const { data: previousBudgets } = await ctx.supabase
+    .from("budgets")
+    .select("category_id, amount_planned_cents, rollover")
+    .eq("household_id", ctx.householdId)
+    .eq("month", previousMonth);
+
+  if (previousBudgets?.length) {
+    const rows = previousBudgets.map((b) => ({
+      household_id: ctx.householdId,
+      category_id: b.category_id,
+      month,
+      amount_planned_cents: b.amount_planned_cents,
+      rollover: b.rollover,
+    }));
+    await ctx.supabase.from("budgets").upsert(rows, { onConflict: "household_id,category_id,month" });
+  }
 }
