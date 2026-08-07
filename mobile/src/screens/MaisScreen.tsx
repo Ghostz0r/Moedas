@@ -7,6 +7,8 @@ const ITEMS: { label: string; screen: keyof MaisStackParamList }[] = [
   { label: "Orçamentos", screen: "Orcamentos" },
   { label: "Objetivos", screen: "Objetivos" },
   { label: "Dívidas", screen: "Dividas" },
+  { label: "Regras de categorização", screen: "RegrasCategorias" },
+  { label: "Membros", screen: "Membros" },
 ];
 
 export function MaisScreen() {

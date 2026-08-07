@@ -59,6 +59,52 @@ export type DashboardSummary = {
   topCategories: { name: string; amountCents: number }[];
 };
 
+export type Insight = {
+  id: string;
+  tone: "positive" | "negative" | "neutral";
+  icon: string;
+  text: string;
+  magnitudeCents: number;
+};
+
+export type FullDashboard = {
+  month: string;
+  monthLabel: string;
+  isCurrentMonth: boolean;
+  netWorthCents: number;
+  netWorthDeltaPct: number | null;
+  thisMonth: { incomeCents: number; expensesCents: number };
+  lastMonth: { incomeCents: number; expensesCents: number };
+  accounts: { id: string; name: string; balanceCents: number }[];
+  categorySpend: { label: string; valueCents: number }[];
+  flows12mo: { key: string; label: string; incomeCents: number; expensesCents: number }[];
+  balancePoints: { key: string; label: string; valueCents: number }[];
+  categoryTrendTop5: { categories: string[]; months: { key: string; label: string; values: Record<string, number> }[] };
+  upcomingBills: { key: string; description: string; averageAmountCents: number; nextDate: string }[];
+  insights: Insight[];
+};
+
+export type Member = {
+  userId: string;
+  role: "owner" | "member";
+  email: string;
+  createdAt: string;
+};
+
+export type PendingInvite = {
+  id: string;
+  email: string;
+  expiresAt: string;
+};
+
+export type CategoryRule = {
+  id: string;
+  pattern: string;
+  matchType: "contains" | "starts_with" | "equals";
+  categoryId: string;
+  categoryName: string | null;
+};
+
 export type BudgetStatus = {
   id: string;
   categoryId: string;

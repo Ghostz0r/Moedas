@@ -50,6 +50,16 @@ export function DefinicoesScreen() {
         {error && <Text style={styles.error}>{error}</Text>}
       </View>
 
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Legal</Text>
+        <Pressable onPress={() => WebBrowser.openBrowserAsync("https://vendora.pt/privacidade")}>
+          <Text style={styles.legalLink}>Política de privacidade</Text>
+        </Pressable>
+        <Pressable onPress={() => WebBrowser.openBrowserAsync("https://vendora.pt/termos")}>
+          <Text style={styles.legalLink}>Termos de utilização</Text>
+        </Pressable>
+      </View>
+
       <Pressable style={styles.signOutButton} onPress={() => supabase.auth.signOut()}>
         <Text style={styles.signOutText}>Terminar sessão</Text>
       </Pressable>
@@ -74,6 +84,7 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.6 },
   bankButtonText: { color: "#2563eb", fontWeight: "600" },
   error: { color: "#dc2626", fontSize: 13, marginTop: 8 },
+  legalLink: { color: "#2563eb", fontSize: 14, marginBottom: 8 },
   signOutButton: {
     alignSelf: "flex-start",
     borderWidth: 1,
