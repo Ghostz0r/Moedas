@@ -8,9 +8,9 @@ import { MembersScreen } from "../screens/MembersScreen";
 
 export type MaisStackParamList = {
   MaisMenu: undefined;
-  Orcamentos: undefined;
-  Objetivos: undefined;
-  Dividas: undefined;
+  Orcamentos: { openCreate?: boolean } | undefined;
+  Objetivos: { openCreate?: boolean } | undefined;
+  Dividas: { openCreate?: boolean } | undefined;
   RegrasCategorias: undefined;
   Membros: undefined;
 };

@@ -1,9 +1,12 @@
 import { useCallback, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents } from "../lib/format";
+import { useAutoOpenCreate } from "../lib/useAutoOpenCreate";
 import type { PersonalDebt } from "../api/types";
+import type { MaisStackParamList } from "../navigation/MaisStackNavigator";
 import { colors, radius, spacing } from "../theme";
 import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
@@ -19,6 +22,12 @@ export function DividasScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [payingDebt, setPayingDebt] = useState<PersonalDebt | null>(null);
+
+  // Consumes the FAB's "Nova dívida" quick action — it navigates here with
+  // openCreate:true instead of owning a global modal singleton.
+  const navigation = useNavigation<NativeStackNavigationProp<MaisStackParamList, "Dividas">>();
+  const route = useRoute<RouteProp<MaisStackParamList, "Dividas">>();
+  useAutoOpenCreate(route.params?.openCreate, setIsCreateOpen, navigation);
 
   const load = useCallback(async () => {
     setError(null);

@@ -20,6 +20,9 @@ export type Account = {
   currency: string;
   source: string;
   balanceCents: number;
+  sortOrder: number;
+  bankConnectionStatus: string | null;
+  lastSyncedAt: string | null;
 };
 
 export type Category = {
@@ -36,12 +39,23 @@ export type Transaction = {
   date: string;
   amountCents: number;
   description: string | null;
+  notes: string | null;
   accountId: string;
   accountName: string;
   categoryId: string | null;
   categoryName: string | null;
   source: string;
   splits: TransactionSplit[];
+};
+
+export type Attachment = {
+  id: string;
+  transactionId: string;
+  storagePath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
 };
 
 export type TransactionsPage = {
