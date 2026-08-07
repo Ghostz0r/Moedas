@@ -1,18 +1,16 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import type { Category, CategoryRule } from "../api/types";
+import { colors, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Chip } from "../components/ui/Chip";
+import { FormModal } from "../components/ui/FormModal";
+import { Button } from "../components/ui/Button";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { EmptyState } from "../components/ui/EmptyState";
 
 const MATCH_TYPES = ["contains", "starts_with", "equals"] as const;
 const MATCH_TYPE_LABELS: Record<(typeof MATCH_TYPES)[number], string> = {
@@ -66,7 +64,7 @@ export function CategoryRulesScreen() {
   if (!rules && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -74,19 +72,20 @@ export function CategoryRulesScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable style={styles.addButton} onPress={() => setIsCreateOpen(true)}>
-          <Text style={styles.addButtonText}>+ Nova regra</Text>
-        </Pressable>
+        <ScreenHeader title="Regras de categorização" />
+        <Button size="sm" onPress={() => setIsCreateOpen(true)}>
+          + Nova
+        </Button>
       </View>
+      {error && <Text style={styles.error}>{error}</Text>}
       <FlatList
         data={rules ?? []}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
-        ListEmptyComponent={<Text style={styles.emptyText}>Ainda não tem regras de categorização.</Text>}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+        ListEmptyComponent={<EmptyState text="Ainda não tem regras de categorização." />}
         renderItem={({ item }) => (
-          <View style={styles.row}>
+          <Card style={styles.row}>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>{`"${item.pattern}"`}</Text>
               <Text style={styles.rowSubLabel}>
@@ -96,16 +95,11 @@ export function CategoryRulesScreen() {
             <Pressable onPress={() => handleDelete(item.id)}>
               <Text style={styles.deleteLink}>Eliminar</Text>
             </Pressable>
-          </View>
+          </Card>
         )}
       />
 
-      <CreateRuleModal
-        visible={isCreateOpen}
-        categories={categories}
-        onClose={() => setIsCreateOpen(false)}
-        onCreated={load}
-      />
+      <CreateRuleModal visible={isCreateOpen} categories={categories} onClose={() => setIsCreateOpen(false)} onCreated={load} />
     </View>
   );
 }
@@ -151,88 +145,33 @@ function CreateRuleModal({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Nova regra</Text>
-          <TextInput style={styles.input} placeholder="Padrão (ex: CONTINENTE)" value={pattern} onChangeText={setPattern} autoCapitalize="characters" />
-          <View style={styles.chipRow}>
-            {MATCH_TYPES.map((t) => (
-              <Pressable key={t} style={[styles.chip, matchType === t && styles.chipSelected]} onPress={() => setMatchType(t)}>
-                <Text style={[styles.chipText, matchType === t && styles.chipTextSelected]}>{MATCH_TYPE_LABELS[t]}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.chipRow}>
-            {categories.map((c) => (
-              <Pressable
-                key={c.id}
-                style={[styles.chip, (categoryId ?? categories[0]?.id) === c.id && styles.chipSelected]}
-                onPress={() => setCategoryId(c.id)}
-              >
-                <Text style={[styles.chipText, (categoryId ?? categories[0]?.id) === c.id && styles.chipTextSelected]}>
-                  {c.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Criar</Text>}
-            </Pressable>
-          </View>
-        </View>
+    <FormModal visible={visible} title="Nova regra" onClose={onClose} onSubmit={handleSave} submitLabel="Criar" isSubmitting={isSaving} error={error}>
+      <Input placeholder="Padrão (ex: CONTINENTE)" value={pattern} onChangeText={setPattern} autoCapitalize="characters" style={styles.input} />
+      <View style={styles.chipRow}>
+        {MATCH_TYPES.map((t) => (
+          <Chip key={t} label={MATCH_TYPE_LABELS[t]} selected={matchType === t} onPress={() => setMatchType(t)} />
+        ))}
       </View>
-    </Modal>
+      <View style={styles.chipRow}>
+        {categories.map((c) => (
+          <Chip key={c.id} label={c.name} selected={(categoryId ?? categories[0]?.id) === c.id} onPress={() => setCategoryId(c.id)} />
+        ))}
+      </View>
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  header: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", padding: 16, paddingBottom: 0 },
-  error: { color: "#dc2626", fontSize: 13, flex: 1 },
-  addButton: { backgroundColor: "#2563eb", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  addButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  listContent: { padding: 16 },
-  emptyText: { textAlign: "center", color: "#6b7280", paddingVertical: 24 },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
-    gap: 8,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  error: { color: colors.destructive, fontSize: 13, paddingHorizontal: spacing.lg, fontFamily: "Inter_400Regular" },
+  listContent: { padding: spacing.lg, gap: spacing.sm },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
   rowMain: { flex: 1 },
-  rowLabel: { fontSize: 14, fontWeight: "500", color: "#111827" },
-  rowSubLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  deleteLink: { fontSize: 12, color: "#dc2626" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  chip: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipSelected: { backgroundColor: "#2563eb", borderColor: "#2563eb" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextSelected: { color: "#fff", fontWeight: "600" },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 14, color: colors.foreground },
+  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+  deleteLink: { fontSize: 12, color: colors.destructive, fontFamily: "Inter_400Regular" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md },
+  input: { marginBottom: spacing.md },
 });

@@ -1,19 +1,14 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents } from "../lib/format";
 import type { BudgetStatus, Category } from "../api/types";
+import { colors, radius, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { FormModal } from "../components/ui/FormModal";
+import { Button } from "../components/ui/Button";
 
 type Row = { category: Category; budget: BudgetStatus | null };
 
@@ -53,7 +48,7 @@ export function OrcamentosScreen() {
   if (!rows && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -65,30 +60,27 @@ export function OrcamentosScreen() {
         data={rows ?? []}
         keyExtractor={(r) => r.category.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
         renderItem={({ item }) => {
           const budgetCents = item.budget?.budgetCents ?? 0;
           const spentCents = item.budget?.spentCents ?? 0;
           const ratio = budgetCents > 0 ? Math.min(1, spentCents / budgetCents) : 0;
+          const over = ratio >= 1;
           return (
-            <Pressable style={styles.row} onPress={() => setEditing(item)}>
-              <View style={styles.rowHeader}>
-                <Text style={styles.rowLabel}>{item.category.name}</Text>
-                <Text style={styles.rowValue}>
-                  {item.budget ? `${formatAmountCents(spentCents)} / ${formatAmountCents(budgetCents)}` : "Definir"}
-                </Text>
-              </View>
-              {item.budget && (
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${ratio * 100}%` },
-                      ratio >= 1 && styles.progressFillOver,
-                    ]}
-                  />
+            <Pressable onPress={() => setEditing(item)}>
+              <Card style={styles.row}>
+                <View style={styles.rowHeader}>
+                  <Text style={styles.rowLabel}>{item.category.name}</Text>
+                  <Text style={[styles.rowValue, over && styles.rowValueOver]}>
+                    {item.budget ? `${formatAmountCents(spentCents)} / ${formatAmountCents(budgetCents)}` : "Definir"}
+                  </Text>
                 </View>
-              )}
+                {item.budget && (
+                  <View style={styles.progressTrack}>
+                    <View style={[styles.progressFill, { width: `${ratio * 100}%` }, over && styles.progressFillOver]} />
+                  </View>
+                )}
+              </Card>
             </Pressable>
           );
         }}
@@ -140,67 +132,37 @@ function SetBudgetModal({ row, onClose, onSaved }: { row: Row | null; onClose: (
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>{row.category.name}</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="0,00"
-            keyboardType="decimal-pad"
-            value={amount}
-            onChangeText={setAmount}
-            autoFocus
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            {row.budget && (
-              <Pressable style={styles.deleteButton} onPress={handleDelete} disabled={isSaving}>
-                <Text style={styles.deleteButtonText}>Eliminar</Text>
-              </Pressable>
-            )}
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Guardar</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <FormModal
+      visible
+      title={row.category.name}
+      onClose={onClose}
+      onSubmit={handleSave}
+      isSubmitting={isSaving}
+      error={error}
+      extraAction={
+        row.budget ? (
+          <Button variant="ghost" size="sm" onPress={handleDelete} disabled={isSaving}>
+            Eliminar
+          </Button>
+        ) : undefined
+      }
+    >
+      <Input placeholder="0,00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} autoFocus />
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  error: { color: "#dc2626", padding: 16, fontSize: 13 },
-  listContent: { padding: 16 },
-  row: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#e5e7eb" },
-  rowHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-  rowLabel: { fontSize: 15, fontWeight: "500", color: "#111827" },
-  rowValue: { fontSize: 13, color: "#6b7280" },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#e5e7eb", overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: "#2563eb", borderRadius: 3 },
-  progressFillOver: { backgroundColor: "#dc2626" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  deleteButton: { paddingVertical: 10, paddingHorizontal: 12, marginRight: "auto" },
-  deleteButtonText: { color: "#dc2626", fontWeight: "600", fontSize: 13 },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  container: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  error: { color: colors.destructive, padding: spacing.lg, fontFamily: "Inter_400Regular" },
+  listContent: { padding: spacing.lg, gap: spacing.sm },
+  row: { paddingVertical: spacing.md },
+  rowHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.sm },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 15, color: colors.foreground },
+  rowValue: { fontFamily: "Inter_400Regular", fontSize: 13, color: colors.mutedForeground },
+  rowValueOver: { color: colors.destructive },
+  progressTrack: { height: 6, borderRadius: radius.sm, backgroundColor: colors.muted, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.sm },
+  progressFillOver: { backgroundColor: colors.destructive },
 });

@@ -5,13 +5,16 @@ import { LineChart, PieChart } from "react-native-gifted-charts";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents, formatDate } from "../lib/format";
 import type { FullDashboard, Insight } from "../api/types";
+import { colors, radius, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
 
-const CHART_COLORS = ["#2563eb", "#16a34a", "#f59e0b", "#dc2626", "#7c3aed", "#0891b2", "#9ca3af"];
+const CHART_COLORS = [colors.chart1, colors.chart2, colors.chart3, colors.chart4, colors.chart5, colors.vizSeries3, colors.vizOther];
 
 const TONE_COLORS: Record<Insight["tone"], string> = {
-  positive: "#16a34a",
-  negative: "#dc2626",
-  neutral: "#6b7280",
+  positive: colors.success,
+  negative: colors.destructive,
+  neutral: colors.mutedForeground,
 };
 
 export function PainelScreen() {
@@ -43,7 +46,7 @@ export function PainelScreen() {
   if (!dashboard && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -61,10 +64,9 @@ export function PainelScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
     >
-      <Text style={styles.title}>Painel</Text>
-      {dashboard && <Text style={styles.kicker}>{dashboard.monthLabel}</Text>}
+      <ScreenHeader title="Painel" kicker={dashboard?.monthLabel} />
 
       {error && <Text style={styles.error}>{error}</Text>}
 
@@ -129,8 +131,8 @@ export function PainelScreen() {
                 <LineChart
                   data={flowIncomeData}
                   data2={flowExpenseData}
-                  color="#16a34a"
-                  color2="#dc2626"
+                  color={colors.vizSeries1}
+                  color2={colors.vizSeries2}
                   thickness={2}
                   hideDataPoints
                   height={140}
@@ -143,11 +145,11 @@ export function PainelScreen() {
               </View>
               <View style={styles.legendInline}>
                 <View style={styles.legendInlineItem}>
-                  <View style={[styles.legendDot, { backgroundColor: "#16a34a" }]} />
+                  <View style={[styles.legendDot, { backgroundColor: colors.vizSeries1 }]} />
                   <Text style={styles.legendLabel}>Receitas</Text>
                 </View>
                 <View style={styles.legendInlineItem}>
-                  <View style={[styles.legendDot, { backgroundColor: "#dc2626" }]} />
+                  <View style={[styles.legendDot, { backgroundColor: colors.vizSeries2 }]} />
                   <Text style={styles.legendLabel}>Despesas</Text>
                 </View>
               </View>
@@ -161,9 +163,9 @@ export function PainelScreen() {
                 <LineChart
                   data={balanceData}
                   areaChart
-                  color="#2563eb"
-                  startFillColor="#2563eb"
-                  endFillColor="#2563eb"
+                  color={colors.primary}
+                  startFillColor={colors.primary}
+                  endFillColor={colors.primary}
                   startOpacity={0.25}
                   endOpacity={0.02}
                   thickness={2}
@@ -182,9 +184,9 @@ export function PainelScreen() {
           {dashboard.upcomingBills.length > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Contas a pagar</Text>
-              <View style={styles.card}>
-                {dashboard.upcomingBills.map((bill) => (
-                  <View key={bill.key} style={styles.row}>
+              <Card style={styles.card}>
+                {dashboard.upcomingBills.map((bill, i) => (
+                  <View key={bill.key} style={[styles.row, i === dashboard.upcomingBills.length - 1 && styles.rowLast]}>
                     <Text style={styles.rowLabel} numberOfLines={1}>
                       {bill.description}
                     </Text>
@@ -194,7 +196,7 @@ export function PainelScreen() {
                     </View>
                   </View>
                 ))}
-              </View>
+              </Card>
             </View>
           )}
         </>
@@ -204,48 +206,47 @@ export function PainelScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  content: { padding: 16, paddingBottom: 32 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  title: { fontSize: 24, fontWeight: "700" },
-  kicker: { fontSize: 13, color: "#2563eb", fontWeight: "600", marginBottom: 16, textTransform: "capitalize" },
-  error: { color: "#dc2626", marginBottom: 12 },
-  heroCard: { backgroundColor: "#2563eb", borderRadius: 16, padding: 20, marginBottom: 12 },
-  heroLabel: { color: "#dbeafe", fontSize: 13, marginBottom: 4 },
-  heroValue: { color: "#fff", fontSize: 32, fontWeight: "700" },
-  heroDelta: { color: "#dbeafe", fontSize: 12, marginTop: 6 },
-  kpiRow: { flexDirection: "row", gap: 12, marginBottom: 20 },
-  kpiTile: { flex: 1, backgroundColor: "#f3f4f6", borderRadius: 12, padding: 14 },
-  kpiLabel: { fontSize: 12, color: "#6b7280", marginBottom: 4 },
-  kpiValue: { fontSize: 18, fontWeight: "600", color: "#111827" },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 15, fontWeight: "600", marginBottom: 10, color: "#111827" },
-  insightRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 6 },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl * 1.5 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: "Inter_400Regular" },
+  heroCard: { backgroundColor: colors.primary, borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.md },
+  heroLabel: { color: colors.primaryForeground, opacity: 0.85, fontFamily: "Inter_400Regular", fontSize: 13, marginBottom: spacing.xs },
+  heroValue: { color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 32 },
+  heroDelta: { color: colors.primaryForeground, opacity: 0.85, fontFamily: "Inter_400Regular", fontSize: 12, marginTop: spacing.sm },
+  kpiRow: { flexDirection: "row", gap: spacing.md, marginBottom: spacing.xl },
+  kpiTile: { flex: 1, backgroundColor: colors.muted, borderRadius: radius.lg, padding: spacing.md },
+  kpiLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginBottom: spacing.xs },
+  kpiValue: { fontFamily: "Inter_600SemiBold", fontSize: 18, color: colors.foreground },
+  section: { marginBottom: spacing.xxl },
+  sectionTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15, marginBottom: spacing.md, color: colors.foreground },
+  insightRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, paddingVertical: spacing.xs },
   insightDot: { width: 6, height: 6, borderRadius: 3, marginTop: 6 },
-  insightText: { flex: 1, fontSize: 13, color: "#374151", lineHeight: 18 },
-  chartCenter: { alignItems: "center", marginBottom: 12 },
+  insightText: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, color: colors.secondaryForeground, lineHeight: 18 },
+  chartCenter: { alignItems: "center", marginBottom: spacing.md },
   chartWrap: { marginLeft: -8 },
-  axisText: { color: "#9ca3af", fontSize: 9 },
-  legend: { gap: 6 },
-  legendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  axisText: { color: colors.mutedForeground, fontSize: 9 },
+  legend: { gap: spacing.sm },
+  legendRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendLabel: { flex: 1, fontSize: 13, color: "#374151" },
-  legendValue: { fontSize: 13, fontWeight: "600", color: "#111827" },
-  legendInline: { flexDirection: "row", gap: 16, marginTop: 12, justifyContent: "center" },
-  legendInlineItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  card: { backgroundColor: "#f9fafb", borderRadius: 12, padding: 4 },
+  legendLabel: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, color: colors.secondaryForeground },
+  legendValue: { fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.foreground },
+  legendInline: { flexDirection: "row", gap: spacing.lg, marginTop: spacing.md, justifyContent: "center" },
+  legendInlineItem: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  card: { padding: 0, overflow: "hidden" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
-    gap: 8,
+    borderBottomColor: colors.border,
+    gap: spacing.sm,
   },
-  rowLabel: { flex: 1, fontSize: 14, color: "#111827" },
+  rowLast: { borderBottomWidth: 0 },
+  rowLabel: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 14, color: colors.foreground },
   rowRight: { alignItems: "flex-end" },
-  rowValue: { fontSize: 14, fontWeight: "600", color: "#111827" },
-  rowSubLabel: { fontSize: 11, color: "#6b7280", marginTop: 1 },
+  rowValue: { fontFamily: "Inter_600SemiBold", fontSize: 14, color: colors.foreground },
+  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 11, color: colors.mutedForeground, marginTop: 1 },
 });

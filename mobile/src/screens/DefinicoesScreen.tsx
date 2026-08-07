@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { useAuth } from "../lib/AuthContext";
 import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/apiClient";
+import { colors, spacing } from "../theme";
+import { Button } from "../components/ui/Button";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 // Enable Banking's OAuth redirect flow is unmodified and stays web-only —
 // this mints a one-time magic link into vendora.pt's existing bank-connect
@@ -31,22 +34,14 @@ export function DefinicoesScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Definições</Text>
+      <ScreenHeader title="Definições" />
       {session?.user.email && <Text style={styles.email}>{session.user.email}</Text>}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Ligações bancárias</Text>
-        <Pressable
-          style={[styles.bankButton, isConnecting && styles.buttonDisabled]}
-          onPress={handleConnectBank}
-          disabled={isConnecting}
-        >
-          {isConnecting ? (
-            <ActivityIndicator color="#2563eb" />
-          ) : (
-            <Text style={styles.bankButtonText}>Ligar conta bancária</Text>
-          )}
-        </Pressable>
+        <Button variant="outline" size="sm" onPress={handleConnectBank} loading={isConnecting} style={styles.selfStart}>
+          Ligar conta bancária
+        </Button>
         {error && <Text style={styles.error}>{error}</Text>}
       </View>
 
@@ -60,38 +55,19 @@ export function DefinicoesScreen() {
         </Pressable>
       </View>
 
-      <Pressable style={styles.signOutButton} onPress={() => supabase.auth.signOut()}>
-        <Text style={styles.signOutText}>Terminar sessão</Text>
-      </Pressable>
+      <Button variant="destructive" size="sm" onPress={() => supabase.auth.signOut()} style={styles.selfStart}>
+        Terminar sessão
+      </Button>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 16 },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 8 },
-  email: { fontSize: 14, color: "#6b7280", marginBottom: 24 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 8 },
-  bankButton: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "#2563eb",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  buttonDisabled: { opacity: 0.6 },
-  bankButtonText: { color: "#2563eb", fontWeight: "600" },
-  error: { color: "#dc2626", fontSize: 13, marginTop: 8 },
-  legalLink: { color: "#2563eb", fontSize: 14, marginBottom: 8 },
-  signOutButton: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "#dc2626",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  signOutText: { color: "#dc2626", fontWeight: "600" },
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  email: { fontFamily: "Inter_400Regular", fontSize: 14, color: colors.mutedForeground, marginTop: -spacing.md, marginBottom: spacing.xl },
+  section: { marginBottom: spacing.xl },
+  sectionTitle: { fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.secondaryForeground, marginBottom: spacing.sm },
+  selfStart: { alignSelf: "flex-start" },
+  error: { color: colors.destructive, fontSize: 13, marginTop: spacing.sm, fontFamily: "Inter_400Regular" },
+  legalLink: { color: colors.primary, fontSize: 14, marginBottom: spacing.sm, fontFamily: "Inter_400Regular" },
 });

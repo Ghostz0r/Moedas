@@ -1,19 +1,17 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents } from "../lib/format";
 import type { PersonalDebt } from "../api/types";
+import { colors, radius, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Chip } from "../components/ui/Chip";
+import { FormModal } from "../components/ui/FormModal";
+import { Button } from "../components/ui/Button";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { EmptyState } from "../components/ui/EmptyState";
 
 export function DividasScreen() {
   const [debts, setDebts] = useState<PersonalDebt[] | null>(null);
@@ -55,7 +53,7 @@ export function DividasScreen() {
   if (!debts && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -63,22 +61,23 @@ export function DividasScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable style={styles.addButton} onPress={() => setIsCreateOpen(true)}>
-          <Text style={styles.addButtonText}>+ Nova dívida</Text>
-        </Pressable>
+        <ScreenHeader title="Dívidas" />
+        <Button size="sm" onPress={() => setIsCreateOpen(true)}>
+          + Nova
+        </Button>
       </View>
+      {error && <Text style={styles.error}>{error}</Text>}
       <FlatList
         data={debts ?? []}
         keyExtractor={(d) => d.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
-        ListEmptyComponent={<Text style={styles.emptyText}>Ainda não tem dívidas registadas.</Text>}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+        ListEmptyComponent={<EmptyState text="Ainda não tem dívidas registadas." />}
         renderItem={({ item }) => {
           const settled = item.settledAt !== null;
           const ratio = item.principalCents > 0 ? 1 - item.balanceCents / item.principalCents : 0;
           return (
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.cardHeader}>
                 <View>
                   <Text style={styles.cardTitle}>{item.counterparty}</Text>
@@ -99,7 +98,7 @@ export function DividasScreen() {
                   <Text style={styles.payButtonText}>+ Registar pagamento</Text>
                 </Pressable>
               )}
-            </View>
+            </Card>
           );
         }}
       />
@@ -134,34 +133,14 @@ function CreateDebtModal({ visible, onClose, onCreated }: { visible: boolean; on
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Nova dívida</Text>
-          <TextInput style={styles.input} placeholder="Quem" value={counterparty} onChangeText={setCounterparty} />
-          <View style={styles.chipRow}>
-            <Chip label="Devemos" selected={direction === "devemos"} onPress={() => setDirection("devemos")} />
-            <Chip label="Devem-nos" selected={direction === "devem_nos"} onPress={() => setDirection("devem_nos")} />
-          </View>
-          <TextInput
-            style={styles.input}
-            placeholder="Valor (0,00)"
-            keyboardType="decimal-pad"
-            value={principal}
-            onChangeText={setPrincipal}
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Criar</Text>}
-            </Pressable>
-          </View>
-        </View>
+    <FormModal visible={visible} title="Nova dívida" onClose={onClose} onSubmit={handleSave} submitLabel="Criar" isSubmitting={isSaving} error={error}>
+      <Input placeholder="Quem" value={counterparty} onChangeText={setCounterparty} style={styles.input} />
+      <View style={styles.chipRow}>
+        <Chip label="Devemos" selected={direction === "devemos"} onPress={() => setDirection("devemos")} />
+        <Chip label="Devem-nos" selected={direction === "devem_nos"} onPress={() => setDirection("devem_nos")} />
       </View>
-    </Modal>
+      <Input placeholder="Valor (0,00)" keyboardType="decimal-pad" value={principal} onChangeText={setPrincipal} style={styles.input} />
+    </FormModal>
   );
 }
 
@@ -188,73 +167,28 @@ function PaymentModal({ debt, onClose, onSaved }: { debt: PersonalDebt | null; o
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Pagamento — {debt.counterparty}</Text>
-          <TextInput style={styles.input} placeholder="0,00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} autoFocus />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Guardar</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable style={[styles.chip, selected && styles.chipSelected]} onPress={onPress}>
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
+    <FormModal visible title={`Pagamento — ${debt.counterparty}`} onClose={onClose} onSubmit={handleSave} isSubmitting={isSaving} error={error}>
+      <Input placeholder="0,00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} autoFocus style={styles.input} />
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  header: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", padding: 16, paddingBottom: 0 },
-  error: { color: "#dc2626", fontSize: 13, flex: 1 },
-  addButton: { backgroundColor: "#2563eb", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  addButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  listContent: { padding: 16 },
-  emptyText: { textAlign: "center", color: "#6b7280", paddingVertical: 24 },
-  card: { backgroundColor: "#f9fafb", borderRadius: 12, padding: 14, marginBottom: 12 },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
-  cardTitle: { fontSize: 15, fontWeight: "600", color: "#111827" },
-  cardSubtitle: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  deleteLink: { color: "#dc2626", fontSize: 12 },
-  cardAmount: { fontSize: 13, color: "#6b7280", marginBottom: 8, marginTop: 8 },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#e5e7eb", overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: "#2563eb", borderRadius: 3 },
-  payButton: { alignSelf: "flex-start", marginTop: 10 },
-  payButtonText: { color: "#2563eb", fontWeight: "600", fontSize: 13 },
-  chipRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  chip: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipSelected: { backgroundColor: "#2563eb", borderColor: "#2563eb" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextSelected: { color: "#fff", fontWeight: "600" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  container: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  error: { color: colors.destructive, fontSize: 13, paddingHorizontal: spacing.lg, fontFamily: "Inter_400Regular" },
+  listContent: { padding: spacing.lg, gap: spacing.sm },
+  card: {},
+  cardHeader: { flexDirection: "row", justifyContent: "space-between" },
+  cardTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: colors.foreground },
+  cardSubtitle: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+  deleteLink: { color: colors.destructive, fontSize: 12, fontFamily: "Inter_400Regular" },
+  cardAmount: { fontFamily: "Inter_400Regular", fontSize: 13, color: colors.mutedForeground, marginBottom: spacing.sm, marginTop: spacing.sm },
+  progressTrack: { height: 6, borderRadius: radius.sm, backgroundColor: colors.muted, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.sm },
+  payButton: { alignSelf: "flex-start", marginTop: spacing.sm },
+  payButtonText: { color: colors.primary, fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  chipRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
+  input: { marginBottom: spacing.md },
 });

@@ -2,6 +2,9 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import type { MaisStackParamList } from "../navigation/MaisStackNavigator";
+import { colors, radius, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 const ITEMS: { label: string; screen: keyof MaisStackParamList }[] = [
   { label: "Orçamentos", screen: "Orcamentos" },
@@ -16,36 +19,36 @@ export function MaisScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Mais</Text>
-      <View style={styles.list}>
-        {ITEMS.map((item) => (
+      <ScreenHeader title="Mais" />
+      <Card style={styles.card}>
+        {ITEMS.map((item, i) => (
           <Pressable
             key={item.screen}
-            style={styles.row}
+            style={[styles.row, i === ITEMS.length - 1 && styles.rowLast]}
             onPress={() => navigation.navigate(item.screen)}
           >
             <Text style={styles.rowLabel}>{item.label}</Text>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
         ))}
-      </View>
+      </Card>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 16 },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 16 },
-  list: { backgroundColor: "#f9fafb", borderRadius: 12 },
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  card: { padding: 0, borderRadius: radius.xl, overflow: "hidden" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 14,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
+    borderBottomColor: colors.border,
   },
-  rowLabel: { fontSize: 15, fontWeight: "500", color: "#111827" },
-  chevron: { fontSize: 18, color: "#9ca3af" },
+  rowLast: { borderBottomWidth: 0 },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 15, color: colors.foreground },
+  chevron: { fontSize: 18, color: colors.mutedForeground },
 });

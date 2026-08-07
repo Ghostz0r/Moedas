@@ -1,19 +1,16 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents } from "../lib/format";
 import type { Goal } from "../api/types";
+import { colors, radius, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { FormModal } from "../components/ui/FormModal";
+import { Button } from "../components/ui/Button";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { EmptyState } from "../components/ui/EmptyState";
 
 export function ObjetivosScreen() {
   const [goals, setGoals] = useState<Goal[] | null>(null);
@@ -55,7 +52,7 @@ export function ObjetivosScreen() {
   if (!goals && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -63,22 +60,23 @@ export function ObjetivosScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable style={styles.addButton} onPress={() => setIsCreateOpen(true)}>
-          <Text style={styles.addButtonText}>+ Novo objetivo</Text>
-        </Pressable>
+        <ScreenHeader title="Objetivos" />
+        <Button size="sm" onPress={() => setIsCreateOpen(true)}>
+          + Novo
+        </Button>
       </View>
+      {error && <Text style={styles.error}>{error}</Text>}
       <FlatList
         data={goals ?? []}
         keyExtractor={(g) => g.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
-        ListEmptyComponent={<Text style={styles.emptyText}>Ainda não tem objetivos.</Text>}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+        ListEmptyComponent={<EmptyState text="Ainda não tem objetivos." />}
         renderItem={({ item }) => {
           const ratio = item.targetAmountCents > 0 ? Math.min(1, item.currentAmountCents / item.targetAmountCents) : 0;
           const reached = item.currentAmountCents >= item.targetAmountCents;
           return (
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>{item.name}</Text>
                 <Pressable onPress={() => handleDelete(item.id)}>
@@ -96,16 +94,12 @@ export function ObjetivosScreen() {
                   <Text style={styles.contributeButtonText}>+ Contribuir</Text>
                 </Pressable>
               )}
-            </View>
+            </Card>
           );
         }}
       />
 
-      <CreateGoalModal
-        visible={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        onCreated={load}
-      />
+      <CreateGoalModal visible={isCreateOpen} onClose={() => setIsCreateOpen(false)} onCreated={load} />
       <ContributeModal goal={contributingGoal} onClose={() => setContributingGoal(null)} onSaved={load} />
     </View>
   );
@@ -134,30 +128,10 @@ function CreateGoalModal({ visible, onClose, onCreated }: { visible: boolean; on
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Novo objetivo</Text>
-          <TextInput style={styles.input} placeholder="Nome" value={name} onChangeText={setName} />
-          <TextInput
-            style={styles.input}
-            placeholder="Valor alvo (0,00)"
-            keyboardType="decimal-pad"
-            value={targetAmount}
-            onChangeText={setTargetAmount}
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Criar</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <FormModal visible={visible} title="Novo objetivo" onClose={onClose} onSubmit={handleSave} submitLabel="Criar" isSubmitting={isSaving} error={error}>
+      <Input placeholder="Nome" value={name} onChangeText={setName} style={styles.input} />
+      <Input placeholder="Valor alvo (0,00)" keyboardType="decimal-pad" value={targetAmount} onChangeText={setTargetAmount} style={styles.input} />
+    </FormModal>
   );
 }
 
@@ -184,60 +158,27 @@ function ContributeModal({ goal, onClose, onSaved }: { goal: Goal | null; onClos
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Contribuir para {goal.name}</Text>
-          <TextInput style={styles.input} placeholder="0,00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} autoFocus />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Guardar</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <FormModal visible title={`Contribuir para ${goal.name}`} onClose={onClose} onSubmit={handleSave} isSubmitting={isSaving} error={error}>
+      <Input placeholder="0,00" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} autoFocus style={styles.input} />
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  header: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", padding: 16, paddingBottom: 0 },
-  error: { color: "#dc2626", fontSize: 13, flex: 1 },
-  addButton: { backgroundColor: "#2563eb", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  addButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  listContent: { padding: 16 },
-  emptyText: { textAlign: "center", color: "#6b7280", paddingVertical: 24 },
-  card: { backgroundColor: "#f9fafb", borderRadius: 12, padding: 14, marginBottom: 12 },
+  container: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  error: { color: colors.destructive, fontSize: 13, paddingHorizontal: spacing.lg, fontFamily: "Inter_400Regular" },
+  listContent: { padding: spacing.lg, gap: spacing.sm },
+  card: {},
   cardHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
-  cardTitle: { fontSize: 15, fontWeight: "600", color: "#111827" },
-  deleteLink: { color: "#dc2626", fontSize: 12 },
-  cardAmount: { fontSize: 13, color: "#6b7280", marginBottom: 8 },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#e5e7eb", overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: "#2563eb", borderRadius: 3 },
-  progressFillDone: { backgroundColor: "#16a34a" },
-  contributeButton: { alignSelf: "flex-start", marginTop: 10 },
-  contributeButtonText: { color: "#2563eb", fontWeight: "600", fontSize: 13 },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  cardTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: colors.foreground },
+  deleteLink: { color: colors.destructive, fontSize: 12, fontFamily: "Inter_400Regular" },
+  cardAmount: { fontFamily: "Inter_400Regular", fontSize: 13, color: colors.mutedForeground, marginBottom: spacing.sm },
+  progressTrack: { height: 6, borderRadius: radius.sm, backgroundColor: colors.muted, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.sm },
+  progressFillDone: { backgroundColor: colors.success },
+  contributeButton: { alignSelf: "flex-start", marginTop: spacing.sm },
+  contributeButtonText: { color: colors.primary, fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  input: { marginBottom: spacing.md },
 });

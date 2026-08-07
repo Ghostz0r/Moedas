@@ -1,19 +1,15 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents, formatDate } from "../lib/format";
 import type { Account, Category, Transaction, TransactionsPage } from "../api/types";
 import { QuickAddTransactionSheet } from "../components/QuickAddTransactionSheet";
+import { colors, spacing } from "../theme";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { EmptyState } from "../components/ui/EmptyState";
 
 const PAGE_SIZE = 30;
 
@@ -78,7 +74,7 @@ export function TransacoesScreen() {
   if (!transactions && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -86,14 +82,10 @@ export function TransacoesScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Transações</Text>
-        <Pressable
-          style={styles.fab}
-          onPress={() => setIsSheetOpen(true)}
-          disabled={accounts.length === 0}
-        >
-          <Text style={styles.fabText}>+ Nova</Text>
-        </Pressable>
+        <ScreenHeader title="Transações" />
+        <Button size="sm" onPress={() => setIsSheetOpen(true)} disabled={accounts.length === 0}>
+          + Nova
+        </Button>
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -103,24 +95,26 @@ export function TransacoesScreen() {
         data={transactions ?? []}
         keyExtractor={(tx) => tx.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
-        ListEmptyComponent={<Text style={styles.emptyText}>Ainda não há transações.</Text>}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+        ListEmptyComponent={<EmptyState text="Ainda não há transações." />}
         renderItem={({ item }) => (
-          <Pressable style={styles.row} onLongPress={() => confirmDelete(item)}>
-            <View style={styles.rowMain}>
-              <Text style={styles.rowLabel} numberOfLines={1}>
-                {item.description || item.categoryName || "Sem descrição"}
+          <Card style={styles.row}>
+            <Pressable style={styles.rowPressable} onLongPress={() => confirmDelete(item)}>
+              <View style={styles.rowMain}>
+                <Text style={styles.rowLabel} numberOfLines={1}>
+                  {item.description || item.categoryName || "Sem descrição"}
+                </Text>
+                <Text style={styles.rowSubLabel} numberOfLines={1}>
+                  {formatDate(item.date)} · {item.accountName}
+                  {item.categoryName ? ` · ${item.categoryName}` : ""}
+                </Text>
+              </View>
+              <Text style={[styles.rowValue, item.amountCents >= 0 && styles.rowValuePositive]}>
+                {item.amountCents < 0 ? "" : "+"}
+                {formatAmountCents(item.amountCents)}
               </Text>
-              <Text style={styles.rowSubLabel} numberOfLines={1}>
-                {formatDate(item.date)} · {item.accountName}
-                {item.categoryName ? ` · ${item.categoryName}` : ""}
-              </Text>
-            </View>
-            <Text style={[styles.rowValue, item.amountCents >= 0 && styles.rowValuePositive]}>
-              {item.amountCents < 0 ? "" : "+"}
-              {formatAmountCents(item.amountCents)}
-            </Text>
-          </Pressable>
+            </Pressable>
+          </Card>
         )}
       />
 
@@ -139,28 +133,17 @@ export function TransacoesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 16 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  title: { fontSize: 24, fontWeight: "700" },
-  fab: { backgroundColor: "#2563eb", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
-  fabText: { color: "#fff", fontWeight: "600", fontSize: 14 },
-  error: { color: "#dc2626", marginBottom: 12 },
-  hint: { fontSize: 11, color: "#9ca3af", marginBottom: 8 },
-  listContent: { paddingBottom: 32 },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
-    gap: 8,
-  },
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  error: { color: colors.destructive, marginBottom: spacing.sm, fontFamily: "Inter_400Regular" },
+  hint: { fontFamily: "Inter_400Regular", fontSize: 11, color: colors.mutedForeground, marginBottom: spacing.sm },
+  listContent: { paddingBottom: spacing.xxl, gap: spacing.sm },
+  row: { paddingVertical: spacing.sm },
+  rowPressable: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm },
   rowMain: { flex: 1, minWidth: 0 },
-  rowLabel: { fontSize: 15, fontWeight: "500", color: "#111827" },
-  rowSubLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  rowValue: { fontSize: 15, fontWeight: "600", color: "#111827" },
-  rowValuePositive: { color: "#16a34a" },
-  emptyText: { paddingVertical: 24, textAlign: "center", color: "#6b7280" },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 15, color: colors.foreground },
+  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+  rowValue: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: colors.foreground },
+  rowValuePositive: { color: colors.success },
 });

@@ -1,19 +1,17 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents } from "../lib/format";
 import type { Account } from "../api/types";
+import { colors, spacing } from "../theme";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Chip } from "../components/ui/Chip";
+import { FormModal } from "../components/ui/FormModal";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { EmptyState } from "../components/ui/EmptyState";
 
 const ACCOUNT_TYPES = ["checking", "savings", "cash", "credit_card", "loan", "other"] as const;
 const ACCOUNT_TYPE_LABELS: Record<string, string> = {
@@ -64,7 +62,7 @@ export function ContasScreen() {
   if (!accounts && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -72,20 +70,20 @@ export function ContasScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Contas</Text>
-        <Pressable style={styles.addButton} onPress={() => setIsCreateOpen(true)}>
-          <Text style={styles.addButtonText}>+ Nova</Text>
-        </Pressable>
+        <ScreenHeader title="Contas" />
+        <Button size="sm" onPress={() => setIsCreateOpen(true)}>
+          + Nova
+        </Button>
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
       <FlatList
         data={accounts ?? []}
         keyExtractor={(a) => a.id}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
-        ListEmptyComponent={<Text style={styles.emptyText}>Ainda não tem contas.</Text>}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+        ListEmptyComponent={<EmptyState text="Ainda não tem contas." />}
         renderItem={({ item }) => (
-          <View style={styles.row}>
+          <Card style={styles.row}>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>{item.name}</Text>
               <View style={styles.rowSubRow}>
@@ -98,7 +96,7 @@ export function ContasScreen() {
               </View>
             </View>
             <Text style={styles.rowValue}>{formatAmountCents(item.balanceCents)}</Text>
-          </View>
+          </Card>
         )}
       />
 
@@ -130,77 +128,38 @@ function CreateAccountModal({ visible, onClose, onCreated }: { visible: boolean;
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Nova conta</Text>
-          <TextInput style={styles.input} placeholder="Nome" value={name} onChangeText={setName} />
-          <View style={styles.chipRow}>
-            {ACCOUNT_TYPES.map((t) => (
-              <Pressable key={t} style={[styles.chip, type === t && styles.chipSelected]} onPress={() => setType(t)}>
-                <Text style={[styles.chipText, type === t && styles.chipTextSelected]}>{ACCOUNT_TYPE_LABELS[t]}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Criar</Text>}
-            </Pressable>
-          </View>
-        </View>
+    <FormModal
+      visible={visible}
+      title="Nova conta"
+      onClose={onClose}
+      onSubmit={handleSave}
+      submitLabel="Criar"
+      isSubmitting={isSaving}
+      error={error}
+    >
+      <Input placeholder="Nome" value={name} onChangeText={setName} style={styles.modalInput} />
+      <View style={styles.chipRow}>
+        {ACCOUNT_TYPES.map((t) => (
+          <Chip key={t} label={ACCOUNT_TYPE_LABELS[t]} selected={type === t} onPress={() => setType(t)} />
+        ))}
       </View>
-    </Modal>
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 16 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  title: { fontSize: 24, fontWeight: "700" },
-  addButton: { backgroundColor: "#2563eb", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  addButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  error: { color: "#dc2626", marginBottom: 12 },
-  listContent: { paddingBottom: 32 },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
-  },
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: "Inter_400Regular" },
+  listContent: { paddingBottom: spacing.xxl, gap: spacing.sm },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rowMain: { flex: 1 },
-  rowLabel: { fontSize: 15, fontWeight: "500", color: "#111827" },
-  rowSubRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
-  rowSubLabel: { fontSize: 12, color: "#6b7280" },
-  deleteLink: { fontSize: 12, color: "#dc2626" },
-  rowValue: { fontSize: 15, fontWeight: "600", color: "#111827" },
-  emptyText: { paddingVertical: 24, textAlign: "center", color: "#6b7280" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  chip: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipSelected: { backgroundColor: "#2563eb", borderColor: "#2563eb" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextSelected: { color: "#fff", fontWeight: "600" },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 15, color: colors.foreground },
+  rowSubRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: 2 },
+  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground },
+  deleteLink: { fontFamily: "Inter_500Medium", fontSize: 12, color: colors.destructive },
+  rowValue: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: colors.foreground },
+  modalInput: { marginBottom: spacing.md },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

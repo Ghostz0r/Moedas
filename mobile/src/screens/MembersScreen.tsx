@@ -1,21 +1,16 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { useAuth } from "../lib/AuthContext";
 import { formatDate } from "../lib/format";
 import type { Member, PendingInvite } from "../api/types";
+import { colors, spacing } from "../theme";
+import { Card } from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { FormModal } from "../components/ui/FormModal";
+import { Button } from "../components/ui/Button";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 export function MembersScreen() {
   const { session } = useAuth();
@@ -71,7 +66,7 @@ export function MembersScreen() {
   if (!members && !error) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -80,14 +75,15 @@ export function MembersScreen() {
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
       >
+        <ScreenHeader title="Membros" />
         {error && <Text style={styles.error}>{error}</Text>}
 
         <Text style={styles.sectionTitle}>Membros atuais</Text>
-        <View style={styles.card}>
-          {(members ?? []).map((member) => (
-            <View key={member.userId} style={styles.row}>
+        <Card style={styles.card}>
+          {(members ?? []).map((member, i) => (
+            <View key={member.userId} style={[styles.row, i === (members?.length ?? 0) - 1 && styles.rowLast]}>
               <View style={styles.rowMain}>
                 <Text style={styles.rowLabel}>{member.email}</Text>
                 <Text style={styles.rowSubLabel}>{member.role === "owner" ? "Proprietário" : "Membro"}</Text>
@@ -99,28 +95,28 @@ export function MembersScreen() {
               )}
             </View>
           ))}
-        </View>
+        </Card>
 
         {isOwner && pendingInvites.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>Convites pendentes</Text>
-            <View style={styles.card}>
-              {pendingInvites.map((invite) => (
-                <View key={invite.id} style={styles.row}>
+            <Card style={styles.card}>
+              {pendingInvites.map((invite, i) => (
+                <View key={invite.id} style={[styles.row, i === pendingInvites.length - 1 && styles.rowLast]}>
                   <View style={styles.rowMain}>
                     <Text style={styles.rowLabel}>{invite.email}</Text>
                     <Text style={styles.rowSubLabel}>Expira {formatDate(invite.expiresAt)}</Text>
                   </View>
                 </View>
               ))}
-            </View>
+            </Card>
           </>
         )}
 
         {isOwner && (
-          <Pressable style={styles.inviteButton} onPress={() => setIsInviteOpen(true)}>
-            <Text style={styles.inviteButtonText}>+ Convidar membro</Text>
-          </Pressable>
+          <Button size="sm" onPress={() => setIsInviteOpen(true)} style={styles.inviteButton}>
+            + Convidar membro
+          </Button>
         )}
       </ScrollView>
 
@@ -150,70 +146,32 @@ function InviteModal({ visible, onClose, onInvited }: { visible: boolean; onClos
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>Convidar membro</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Email"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.modalActions}>
-            <Pressable style={styles.cancelButton} onPress={onClose} disabled={isSaving}>
-              <Text style={styles.cancelButtonText}>Cancelar</Text>
-            </Pressable>
-            <Pressable style={styles.saveButton} onPress={handleSave} disabled={isSaving}>
-              {isSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Convidar</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <FormModal visible={visible} title="Convidar membro" onClose={onClose} onSubmit={handleSave} submitLabel="Convidar" isSubmitting={isSaving} error={error}>
+      <Input placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+    </FormModal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
-  content: { padding: 16 },
-  error: { color: "#dc2626", marginBottom: 12 },
-  sectionTitle: { fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 8, marginTop: 8 },
-  card: { backgroundColor: "#f9fafb", borderRadius: 12, marginBottom: 8 },
+  container: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  content: { padding: spacing.lg },
+  error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: "Inter_400Regular" },
+  sectionTitle: { fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.secondaryForeground, marginBottom: spacing.sm, marginTop: spacing.sm },
+  card: { padding: 0, overflow: "hidden" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
+    borderBottomColor: colors.border,
   },
+  rowLast: { borderBottomWidth: 0 },
   rowMain: { flex: 1 },
-  rowLabel: { fontSize: 14, fontWeight: "500", color: "#111827" },
-  rowSubLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  deleteLink: { fontSize: 12, color: "#dc2626" },
-  inviteButton: { alignSelf: "flex-start", backgroundColor: "#2563eb", borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },
-  inviteButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: 24 },
-  modal: { backgroundColor: "#fff", borderRadius: 16, padding: 20, width: "100%" },
-  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  cancelButton: { paddingVertical: 10, paddingHorizontal: 12 },
-  cancelButtonText: { color: "#6b7280", fontWeight: "600", fontSize: 13 },
-  saveButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  saveButtonText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 14, color: colors.foreground },
+  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+  deleteLink: { fontSize: 12, color: colors.destructive, fontFamily: "Inter_400Regular" },
+  inviteButton: { alignSelf: "flex-start", marginTop: spacing.lg },
 });
