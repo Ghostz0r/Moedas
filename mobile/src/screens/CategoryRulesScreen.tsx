@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import type { Category, CategoryRule } from "../api/types";
-import { colors, spacing } from "../theme";
+import { useTheme, useThemedStyles } from "../lib/ThemeContext";
+import type { ThemeColors } from "../theme";
+import { fontFamily, spacing } from "../theme";
 import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
 import { Chip } from "../components/ui/Chip";
@@ -11,6 +13,8 @@ import { FormModal } from "../components/ui/FormModal";
 import { Button } from "../components/ui/Button";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
 import { EmptyState } from "../components/ui/EmptyState";
+import { SkeletonList } from "../components/ui/Skeleton";
+import { SwipeableRow } from "../components/ui/SwipeableRow";
 
 const MATCH_TYPES = ["contains", "starts_with", "equals"] as const;
 const MATCH_TYPE_LABELS: Record<(typeof MATCH_TYPES)[number], string> = {
@@ -20,6 +24,8 @@ const MATCH_TYPE_LABELS: Record<(typeof MATCH_TYPES)[number], string> = {
 };
 
 export function CategoryRulesScreen() {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const [rules, setRules] = useState<CategoryRule[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +69,9 @@ export function CategoryRulesScreen() {
 
   if (!rules && !error) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={styles.container}>
+        <ScreenHeader title="Regras de categorização" />
+        <SkeletonList rows={5} rowHeight={56} />
       </View>
     );
   }
@@ -83,19 +90,18 @@ export function CategoryRulesScreen() {
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
-        ListEmptyComponent={<EmptyState text="Ainda não tem regras de categorização." />}
+        ListEmptyComponent={<EmptyState icon="funnel-outline" text="Ainda não tem regras de categorização." ctaLabel="Criar regra" onCtaPress={() => setIsCreateOpen(true)} />}
         renderItem={({ item }) => (
-          <Card style={styles.row}>
-            <View style={styles.rowMain}>
-              <Text style={styles.rowLabel}>{`"${item.pattern}"`}</Text>
-              <Text style={styles.rowSubLabel}>
-                {MATCH_TYPE_LABELS[item.matchType]} → {item.categoryName ?? "—"}
-              </Text>
-            </View>
-            <Pressable onPress={() => handleDelete(item.id)}>
-              <Text style={styles.deleteLink}>Eliminar</Text>
-            </Pressable>
-          </Card>
+          <SwipeableRow actions={[{ key: "delete", label: "Eliminar", icon: "trash", color: colors.destructive, onPress: () => handleDelete(item.id) }]}>
+            <Card style={styles.row}>
+              <View style={styles.rowMain}>
+                <Text style={styles.rowLabel}>{`"${item.pattern}"`}</Text>
+                <Text style={styles.rowSubLabel}>
+                  {MATCH_TYPE_LABELS[item.matchType]} → {item.categoryName ?? "—"}
+                </Text>
+              </View>
+            </Card>
+          </SwipeableRow>
         )}
       />
 
@@ -115,6 +121,7 @@ function CreateRuleModal({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
   const [pattern, setPattern] = useState("");
   const [matchType, setMatchType] = useState<(typeof MATCH_TYPES)[number]>("contains");
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -161,17 +168,17 @@ function CreateRuleModal({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  error: { color: colors.destructive, fontSize: 13, paddingHorizontal: spacing.lg, fontFamily: "Inter_400Regular" },
-  listContent: { padding: spacing.lg, gap: spacing.sm },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
-  rowMain: { flex: 1 },
-  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 14, color: colors.foreground },
-  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
-  deleteLink: { fontSize: 12, color: colors.destructive, fontFamily: "Inter_400Regular" },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md },
-  input: { marginBottom: spacing.md },
-});
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+    header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+    error: { color: colors.destructive, fontSize: 13, fontFamily: fontFamily.regular },
+    listContent: { paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.sm },
+    row: { paddingVertical: spacing.sm },
+    rowMain: { flex: 1 },
+    rowLabel: { fontFamily: fontFamily.medium, fontSize: 14, color: colors.foreground },
+    rowSubLabel: { fontFamily: fontFamily.regular, fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md },
+    input: { marginBottom: spacing.md },
+  });
+}

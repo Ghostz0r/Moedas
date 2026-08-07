@@ -33,6 +33,9 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={children}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.base,
         size === "sm" ? styles.sizeSm : styles.sizeDefault,
@@ -67,8 +70,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
   },
-  sizeDefault: { paddingVertical: spacing.md, paddingHorizontal: spacing.xl },
-  sizeSm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
+  sizeDefault: { paddingVertical: spacing.md, paddingHorizontal: spacing.xl, minHeight: 44 },
+  sizeSm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, minHeight: 40 },
   text: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
   textSm: { fontSize: 13 },
   disabled: { opacity: 0.5 },

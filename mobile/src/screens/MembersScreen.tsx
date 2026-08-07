@@ -1,18 +1,24 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { useAuth } from "../lib/AuthContext";
 import { formatDate } from "../lib/format";
 import type { Member, PendingInvite } from "../api/types";
-import { colors, spacing } from "../theme";
+import { useTheme, useThemedStyles } from "../lib/ThemeContext";
+import type { ThemeColors } from "../theme";
+import { fontFamily, spacing } from "../theme";
 import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
 import { FormModal } from "../components/ui/FormModal";
 import { Button } from "../components/ui/Button";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { SkeletonList } from "../components/ui/Skeleton";
+import { Badge } from "../components/ui/Badge";
 
 export function MembersScreen() {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const { session } = useAuth();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
@@ -65,8 +71,9 @@ export function MembersScreen() {
 
   if (!members && !error) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={styles.container}>
+        <ScreenHeader title="Membros" />
+        <SkeletonList rows={3} rowHeight={56} />
       </View>
     );
   }
@@ -86,10 +93,10 @@ export function MembersScreen() {
             <View key={member.userId} style={[styles.row, i === (members?.length ?? 0) - 1 && styles.rowLast]}>
               <View style={styles.rowMain}>
                 <Text style={styles.rowLabel}>{member.email}</Text>
-                <Text style={styles.rowSubLabel}>{member.role === "owner" ? "Proprietário" : "Membro"}</Text>
+                <Badge variant={member.role === "owner" ? "default" : "secondary"}>{member.role === "owner" ? "Proprietário" : "Membro"}</Badge>
               </View>
               {isOwner && member.userId !== session?.user.id && (
-                <Pressable onPress={() => confirmRemove(member)}>
+                <Pressable onPress={() => confirmRemove(member)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remover ${member.email}`}>
                   <Text style={styles.deleteLink}>Remover</Text>
                 </Pressable>
               )}
@@ -126,6 +133,7 @@ export function MembersScreen() {
 }
 
 function InviteModal({ visible, onClose, onInvited }: { visible: boolean; onClose: () => void; onInvited: () => void }) {
+  const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -147,31 +155,33 @@ function InviteModal({ visible, onClose, onInvited }: { visible: boolean; onClos
 
   return (
     <FormModal visible={visible} title="Convidar membro" onClose={onClose} onSubmit={handleSave} submitLabel="Convidar" isSubmitting={isSaving} error={error}>
-      <Input placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+      <Input placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} style={styles.input} />
     </FormModal>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
-  content: { padding: spacing.lg },
-  error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: "Inter_400Regular" },
-  sectionTitle: { fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.secondaryForeground, marginBottom: spacing.sm, marginTop: spacing.sm },
-  card: { padding: 0, overflow: "hidden" },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowLast: { borderBottomWidth: 0 },
-  rowMain: { flex: 1 },
-  rowLabel: { fontFamily: "Inter_500Medium", fontSize: 14, color: colors.foreground },
-  rowSubLabel: { fontFamily: "Inter_400Regular", fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
-  deleteLink: { fontSize: 12, color: colors.destructive, fontFamily: "Inter_400Regular" },
-  inviteButton: { alignSelf: "flex-start", marginTop: spacing.lg },
-});
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+    content: { paddingBottom: spacing.xxl },
+    error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: fontFamily.regular },
+    sectionTitle: { fontFamily: fontFamily.semibold, fontSize: 13, color: colors.secondaryForeground, marginBottom: spacing.sm, marginTop: spacing.sm },
+    card: { padding: 0, overflow: "hidden" },
+    row: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    rowLast: { borderBottomWidth: 0 },
+    rowMain: { flex: 1, gap: 4 },
+    rowLabel: { fontFamily: fontFamily.medium, fontSize: 14, color: colors.foreground },
+    rowSubLabel: { fontFamily: fontFamily.regular, fontSize: 12, color: colors.mutedForeground, marginTop: 2 },
+    deleteLink: { fontSize: 12, color: colors.destructive, fontFamily: fontFamily.regular },
+    inviteButton: { alignSelf: "flex-start", marginTop: spacing.lg },
+    input: { marginBottom: spacing.md },
+  });
+}

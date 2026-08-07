@@ -2,7 +2,9 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import type { Account, Category } from "../api/types";
-import { colors, spacing } from "../theme";
+import { useThemedStyles } from "../lib/ThemeContext";
+import type { ThemeColors } from "../theme";
+import { fontFamily, spacing } from "../theme";
 import { Input } from "./ui/Input";
 import { Chip } from "./ui/Chip";
 import { FormModal } from "./ui/FormModal";
@@ -19,6 +21,7 @@ type Props = {
 // parsing/validation — this just passes the raw "0,00"-style string through
 // and surfaces whatever PT-PT error message the API returns.
 export function QuickAddTransactionSheet({ visible, accounts, categories, onClose, onCreated }: Props) {
+  const styles = useThemedStyles(makeStyles);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [kind, setKind] = useState<"expense" | "income">("expense");
@@ -108,8 +111,10 @@ export function QuickAddTransactionSheet({ visible, accounts, categories, onClos
   );
 }
 
-const styles = StyleSheet.create({
-  label: { fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.mutedForeground, marginBottom: spacing.xs, marginTop: spacing.md },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  input: { marginTop: 0 },
-});
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    label: { fontFamily: fontFamily.semibold, fontSize: 12, color: colors.mutedForeground, marginBottom: spacing.xs, marginTop: spacing.md },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+    input: { marginTop: 0 },
+  });
+}

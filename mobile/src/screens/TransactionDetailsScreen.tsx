@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { apiFetch } from "../lib/apiClient";
@@ -198,17 +198,25 @@ export function TransactionDetailsScreen() {
           <View style={styles.attachmentGrid}>
             {attachments.map((attachment) => (
               <View key={attachment.id} style={styles.attachmentTile}>
-                <Ionicons
-                  name="document-attach"
-                  size={22}
-                  color={colors.primary}
+                <Pressable
                   onPress={() => handleOpenAttachment(attachment)}
-                  suppressHighlighting
-                />
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ${attachment.fileName}`}
+                >
+                  <Ionicons name="document-attach" size={22} color={colors.primary} />
+                </Pressable>
                 <Text style={styles.attachmentName} numberOfLines={1}>
                   {attachment.fileName}
                 </Text>
-                <Ionicons name="close-circle" size={16} color={colors.destructive} onPress={() => confirmDeleteAttachment(attachment)} suppressHighlighting />
+                <Pressable
+                  onPress={() => confirmDeleteAttachment(attachment)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar ${attachment.fileName}`}
+                >
+                  <Ionicons name="close-circle" size={16} color={colors.destructive} />
+                </Pressable>
               </View>
             ))}
           </View>
@@ -263,14 +271,21 @@ function InfoRow({
 }) {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
-  return (
-    <View style={[styles.infoRow, last && styles.rowLast]} onTouchEnd={onPress}>
+  const content = (
+    <View style={[styles.infoRow, last && styles.rowLast]}>
       <Text style={styles.infoLabel}>{label}</Text>
       <View style={styles.infoValueWrap}>
         <Text style={styles.infoValue}>{value}</Text>
         {onPress && <Ionicons name="chevron-forward" size={16} color={iconColor ?? colors.mutedForeground} />}
       </View>
     </View>
+  );
+
+  if (!onPress) return content;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>
+      {content}
+    </Pressable>
   );
 }
 

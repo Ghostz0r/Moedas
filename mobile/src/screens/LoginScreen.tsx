@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
 import { supabase } from "../lib/supabase";
-import { colors, radius, spacing } from "../theme";
+import { useThemedStyles } from "../lib/ThemeContext";
+import type { ThemeColors } from "../theme";
+import { fontFamily, radius, spacing } from "../theme";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card } from "../components/ui/Card";
 
 export function LoginScreen() {
+  const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +40,7 @@ export function LoginScreen() {
           value={email}
           onChangeText={setEmail}
           style={styles.input}
+          accessibilityLabel="Email"
         />
         <Input
           placeholder="Palavra-passe"
@@ -45,6 +49,7 @@ export function LoginScreen() {
           value={password}
           onChangeText={setPassword}
           style={styles.input}
+          accessibilityLabel="Palavra-passe"
         />
         {error && <Text style={styles.error}>{error}</Text>}
         <Button onPress={handleSubmit} loading={isSubmitting} style={styles.submitButton}>
@@ -55,13 +60,15 @@ export function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", padding: spacing.xl, backgroundColor: colors.background },
-  brand: { alignItems: "center", marginBottom: spacing.xxl },
-  logoBadge: { width: 40, height: 40, borderRadius: radius.lg, backgroundColor: colors.primary, marginBottom: spacing.md },
-  title: { fontFamily: "Inter_700Bold", fontSize: 22, color: colors.foreground },
-  card: { gap: 0 },
-  input: { marginBottom: spacing.md },
-  error: { color: colors.destructive, fontSize: 13, marginBottom: spacing.md, fontFamily: "Inter_400Regular" },
-  submitButton: { marginTop: spacing.xs },
-});
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, justifyContent: "center", padding: spacing.xl, backgroundColor: colors.background },
+    brand: { alignItems: "center", marginBottom: spacing.xxl },
+    logoBadge: { width: 40, height: 40, borderRadius: radius.lg, backgroundColor: colors.primary, marginBottom: spacing.md },
+    title: { fontFamily: fontFamily.bold, fontSize: 22, color: colors.foreground },
+    card: { gap: 0 },
+    input: { marginBottom: spacing.md },
+    error: { color: colors.destructive, fontSize: 13, marginBottom: spacing.md, fontFamily: fontFamily.regular },
+    submitButton: { marginTop: spacing.xs },
+  });
+}

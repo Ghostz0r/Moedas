@@ -12,6 +12,10 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
         selected && { backgroundColor: colors.primary, borderColor: colors.primary },
       ]}
       onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
     >
       <Text style={[styles.text, { color: colors.secondaryForeground }, selected && { color: colors.primaryForeground }]}>{label}</Text>
     </Pressable>
