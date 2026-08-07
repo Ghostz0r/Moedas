@@ -6,6 +6,7 @@ import { ServiceError } from "@/server/http";
 import type { ServiceContext } from "@/server/services/transactions";
 
 export type BudgetStatus = {
+  id: string;
   categoryId: string;
   categoryName: string;
   budgetCents: number;
@@ -22,7 +23,7 @@ export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string)
   const [{ data: budgets, error: budgetsError }, { data: monthExpenses, error: txError }] = await Promise.all([
     ctx.supabase
       .from("budgets")
-      .select("category_id, amount_planned_cents, categories(name)")
+      .select("id, category_id, amount_planned_cents, categories(name)")
       .eq("household_id", ctx.householdId)
       .eq("month", month.key),
     ctx.supabase
@@ -44,6 +45,7 @@ export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string)
     const category = b.categories as unknown as { name: string } | { name: string }[] | null;
     const categoryName = Array.isArray(category) ? category[0]?.name : category?.name;
     return {
+      id: b.id,
       categoryId: b.category_id,
       categoryName: categoryName ?? "",
       budgetCents: b.amount_planned_cents,

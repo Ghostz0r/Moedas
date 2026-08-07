@@ -60,8 +60,29 @@ export type DashboardSummary = {
 };
 
 export type BudgetStatus = {
+  id: string;
   categoryId: string;
   categoryName: string;
   budgetCents: number;
   spentCents: number;
+};
+
+export type Goal = {
+  id: string;
+  name: string;
+  targetAmountCents: number;
+  currentAmountCents: number;
+  targetDate: string | null;
+};
+
+export type PersonalDebt = {
+  id: string;
+  counterparty: string;
+  direction: "devemos" | "devem_nos";
+  principalCents: number;
+  balanceCents: number;
+  interestRateBps: number;
+  minimumPaymentCents: number;
+  notes: string | null;
+  settledAt: string | null;
 };

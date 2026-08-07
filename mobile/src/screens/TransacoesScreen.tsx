@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -52,6 +53,28 @@ export function TransacoesScreen() {
     setIsRefreshing(false);
   }
 
+  function confirmDelete(tx: Transaction) {
+    Alert.alert(
+      "Eliminar transação",
+      `Eliminar "${tx.description || tx.categoryName || "esta transação"}"? Esta ação não pode ser desfeita.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiFetch(`/api/v1/transactions/${tx.id}`, { method: "DELETE" });
+              load();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Ocorreu um erro.");
+            }
+          },
+        },
+      ],
+    );
+  }
+
   if (!transactions && !error) {
     return (
       <View style={styles.center}>
@@ -74,6 +97,7 @@ export function TransacoesScreen() {
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
+      <Text style={styles.hint}>Mantenha premido para eliminar uma transação.</Text>
 
       <FlatList
         data={transactions ?? []}
@@ -82,7 +106,7 @@ export function TransacoesScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
         ListEmptyComponent={<Text style={styles.emptyText}>Ainda não há transações.</Text>}
         renderItem={({ item }) => (
-          <View style={styles.row}>
+          <Pressable style={styles.row} onLongPress={() => confirmDelete(item)}>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel} numberOfLines={1}>
                 {item.description || item.categoryName || "Sem descrição"}
@@ -96,7 +120,7 @@ export function TransacoesScreen() {
               {item.amountCents < 0 ? "" : "+"}
               {formatAmountCents(item.amountCents)}
             </Text>
-          </View>
+          </Pressable>
         )}
       />
 
@@ -122,6 +146,7 @@ const styles = StyleSheet.create({
   fab: { backgroundColor: "#2563eb", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
   fabText: { color: "#fff", fontWeight: "600", fontSize: 14 },
   error: { color: "#dc2626", marginBottom: 12 },
+  hint: { fontSize: 11, color: "#9ca3af", marginBottom: 8 },
   listContent: { paddingBottom: 32 },
   row: {
     flexDirection: "row",
