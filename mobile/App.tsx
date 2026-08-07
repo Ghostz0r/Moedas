@@ -10,9 +10,19 @@ import {
 } from "@expo-google-fonts/inter";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
 import { ThemeProvider, useTheme } from "./src/lib/ThemeContext";
+import { AppLockProvider, useAppLock } from "./src/lib/AppLockContext";
+import { LockScreen } from "./src/components/LockScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { RootNavigator } from "./src/navigation/RootNavigator";
 import { colors } from "./src/theme";
+
+function AuthenticatedApp() {
+  const { isLocked, isReady } = useAppLock();
+
+  if (!isReady) return null;
+  if (isLocked) return <LockScreen />;
+  return <RootNavigator />;
+}
 
 function AppContent() {
   const { session, isLoading } = useAuth();
@@ -26,7 +36,13 @@ function AppContent() {
     );
   }
 
-  return session ? <RootNavigator /> : <LoginScreen />;
+  if (!session) return <LoginScreen />;
+
+  return (
+    <AppLockProvider>
+      <AuthenticatedApp />
+    </AppLockProvider>
+  );
 }
 
 function ThemedStatusBar() {
