@@ -56,7 +56,9 @@ export default async function AppLayout({
               <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_8px_-2px_color-mix(in_srgb,var(--primary)_60%,transparent)]">
                 <Wallet className="size-4" strokeWidth={2.25} />
               </span>
-              <span className="text-[15px] font-semibold tracking-tight text-foreground">Moedas</span>
+              <span className="text-[15px] font-semibold tracking-tight text-foreground">
+                {process.env.NEXT_PUBLIC_APP_NAME ?? "Moedas"}
+              </span>
             </Link>
 
             {/* Desktop nav — hidden below lg, replaced by the hamburger menu. */}
