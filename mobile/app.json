@@ -5,9 +5,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Utilize o Face ID para desbloquear a aplicação."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,7 +26,21 @@
     },
     "plugins": [
       "expo-web-browser",
-      "expo-font"
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permita o acesso às fotos para anexar um comprovativo a uma transação.",
+          "cameraPermission": "Permita o acesso à câmara para fotografar um comprovativo."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Utilize o Face ID para desbloquear a aplicação."
+        }
+      ]
     ]
   }
 }
