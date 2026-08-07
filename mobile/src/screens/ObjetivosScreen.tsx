@@ -1,28 +1,58 @@
 import { useCallback, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
-import { formatAmountCents } from "../lib/format";
+import { formatAmountCents, formatDate } from "../lib/format";
+import { useAutoOpenCreate } from "../lib/useAutoOpenCreate";
 import type { Goal } from "../api/types";
-import { colors, radius, spacing } from "../theme";
+import type { MaisStackParamList } from "../navigation/MaisStackNavigator";
+import { useTheme, useThemedStyles } from "../lib/ThemeContext";
+import type { ThemeColors } from "../theme";
+import { fontFamily, spacing } from "../theme";
 import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
 import { FormModal } from "../components/ui/FormModal";
 import { Button } from "../components/ui/Button";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
 import { EmptyState } from "../components/ui/EmptyState";
+import { SkeletonList } from "../components/ui/Skeleton";
+import { ProgressRing } from "../components/ui/ProgressRing";
+import { CelebrationBurst } from "../components/ui/CelebrationBurst";
+
+const CELEBRATED_KEY_PREFIX = "moedas.goalCelebrated.";
 
 export function ObjetivosScreen() {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<MaisStackParamList, "Objetivos">>();
+  const route = useRoute<RouteProp<MaisStackParamList, "Objetivos">>();
+
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [contributingGoal, setContributingGoal] = useState<Goal | null>(null);
+  const [celebratingGoalId, setCelebratingGoalId] = useState<string | null>(null);
+
+  useAutoOpenCreate(route.params?.openCreate, setIsCreateOpen, navigation);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setGoals(await apiFetch<Goal[]>("/api/v1/goals"));
+      const result = await apiFetch<Goal[]>("/api/v1/goals");
+      setGoals(result);
+
+      for (const goal of result) {
+        if (goal.currentAmountCents < goal.targetAmountCents || goal.targetAmountCents <= 0) continue;
+        const key = `${CELEBRATED_KEY_PREFIX}${goal.id}`;
+        const alreadyCelebrated = await AsyncStorage.getItem(key);
+        if (!alreadyCelebrated) {
+          await AsyncStorage.setItem(key, "1");
+          setCelebratingGoalId(goal.id);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ocorreu um erro.");
     }
@@ -51,8 +81,9 @@ export function ObjetivosScreen() {
 
   if (!goals && !error) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={styles.container}>
+        <ScreenHeader title="Objetivos" />
+        <SkeletonList rows={3} rowHeight={140} />
       </View>
     );
   }
@@ -71,29 +102,36 @@ export function ObjetivosScreen() {
         keyExtractor={(g) => g.id}
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
-        ListEmptyComponent={<EmptyState text="Ainda não tem objetivos." />}
+        ListEmptyComponent={<EmptyState icon="flag-outline" text="Ainda não tem objetivos." ctaLabel="Criar objetivo" onCtaPress={() => setIsCreateOpen(true)} />}
         renderItem={({ item }) => {
-          const ratio = item.targetAmountCents > 0 ? Math.min(1, item.currentAmountCents / item.targetAmountCents) : 0;
-          const reached = item.currentAmountCents >= item.targetAmountCents;
+          const ratio = item.targetAmountCents > 0 ? item.currentAmountCents / item.targetAmountCents : 0;
+          const reached = item.currentAmountCents >= item.targetAmountCents && item.targetAmountCents > 0;
           return (
             <Card style={styles.card}>
-              <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>{item.name}</Text>
-                <Pressable onPress={() => handleDelete(item.id)}>
+              {celebratingGoalId === item.id && <CelebrationBurst trigger />}
+              <View style={styles.cardTop}>
+                <ProgressRing progress={ratio} color={reached ? colors.success : colors.primary} label={`${Math.min(100, Math.round(ratio * 100))}%`} />
+                <View style={styles.cardTopText}>
+                  <Text style={styles.cardTitle}>{item.name}</Text>
+                  <Text style={styles.cardAmount}>
+                    {formatAmountCents(item.currentAmountCents)} de {formatAmountCents(item.targetAmountCents)}
+                  </Text>
+                  <Text style={styles.cardRemaining}>
+                    {reached ? "Objetivo alcançado" : `Faltam ${formatAmountCents(Math.max(0, item.targetAmountCents - item.currentAmountCents))}`}
+                  </Text>
+                  {item.targetDate && <Text style={styles.cardDate}>Meta: {formatDate(item.targetDate)}</Text>}
+                </View>
+              </View>
+              <View style={styles.cardActions}>
+                {!reached && (
+                  <Button size="sm" variant="outline" onPress={() => setContributingGoal(item)} style={styles.actionButton}>
+                    Contribuir
+                  </Button>
+                )}
+                <Pressable onPress={() => handleDelete(item.id)} style={styles.deleteButton} accessibilityRole="button" accessibilityLabel="Eliminar objetivo">
                   <Text style={styles.deleteLink}>Eliminar</Text>
                 </Pressable>
               </View>
-              <Text style={styles.cardAmount}>
-                {formatAmountCents(item.currentAmountCents)} / {formatAmountCents(item.targetAmountCents)}
-              </Text>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${ratio * 100}%` }, reached && styles.progressFillDone]} />
-              </View>
-              {!reached && (
-                <Pressable style={styles.contributeButton} onPress={() => setContributingGoal(item)}>
-                  <Text style={styles.contributeButtonText}>+ Contribuir</Text>
-                </Pressable>
-              )}
             </Card>
           );
         }}
@@ -106,6 +144,7 @@ export function ObjetivosScreen() {
 }
 
 function CreateGoalModal({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: () => void }) {
+  const styles = useThemedStyles(makeStyles);
   const [name, setName] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +175,7 @@ function CreateGoalModal({ visible, onClose, onCreated }: { visible: boolean; on
 }
 
 function ContributeModal({ goal, onClose, onSaved }: { goal: Goal | null; onClose: () => void; onSaved: () => void }) {
+  const styles = useThemedStyles(makeStyles);
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -164,21 +204,23 @@ function ContributeModal({ goal, onClose, onSaved }: { goal: Goal | null; onClos
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  error: { color: colors.destructive, fontSize: 13, paddingHorizontal: spacing.lg, fontFamily: "Inter_400Regular" },
-  listContent: { padding: spacing.lg, gap: spacing.sm },
-  card: {},
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
-  cardTitle: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: colors.foreground },
-  deleteLink: { color: colors.destructive, fontSize: 12, fontFamily: "Inter_400Regular" },
-  cardAmount: { fontFamily: "Inter_400Regular", fontSize: 13, color: colors.mutedForeground, marginBottom: spacing.sm },
-  progressTrack: { height: 6, borderRadius: radius.sm, backgroundColor: colors.muted, overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.sm },
-  progressFillDone: { backgroundColor: colors.success },
-  contributeButton: { alignSelf: "flex-start", marginTop: spacing.sm },
-  contributeButtonText: { color: colors.primary, fontFamily: "Inter_600SemiBold", fontSize: 13 },
-  input: { marginBottom: spacing.md },
-});
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+    header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+    error: { color: colors.destructive, fontSize: 13, fontFamily: fontFamily.regular },
+    listContent: { gap: spacing.md, paddingBottom: spacing.xxl },
+    card: {},
+    cardTop: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+    cardTopText: { flex: 1 },
+    cardTitle: { fontFamily: fontFamily.semibold, fontSize: 16, color: colors.foreground },
+    cardAmount: { fontFamily: fontFamily.regular, fontSize: 13, color: colors.mutedForeground, marginTop: 2 },
+    cardRemaining: { fontFamily: fontFamily.medium, fontSize: 12, color: colors.primary, marginTop: 4 },
+    cardDate: { fontFamily: fontFamily.regular, fontSize: 11, color: colors.mutedForeground, marginTop: 2 },
+    cardActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md },
+    actionButton: { flex: 1 },
+    deleteButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
+    deleteLink: { color: colors.destructive, fontSize: 12, fontFamily: fontFamily.medium },
+    input: { marginBottom: spacing.md },
+  });
+}
