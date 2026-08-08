@@ -297,10 +297,14 @@ function makeStyles(colors: ThemeColors) {
     heroCard: { borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.md },
     heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
     heroTextBlock: { flex: 1 },
-    heroLabel: { color: colors.primaryForeground, opacity: 0.85, fontFamily: fontFamily.regular, fontSize: 13, marginBottom: spacing.xs },
-    heroValue: { color: colors.primaryForeground, fontFamily: fontFamily.bold, fontSize: 32 },
+    // Deliberately hardcoded white, not colors.primaryForeground — that
+    // token is calibrated for text on the *button* primary color, which in
+    // dark mode is near-black (correct for a light-blue button, wrong on
+    // this always-blue-toned gradient background).
+    heroLabel: { color: "#ffffff", opacity: 0.85, fontFamily: fontFamily.regular, fontSize: 13, marginBottom: spacing.xs },
+    heroValue: { color: "#ffffff", fontFamily: fontFamily.bold, fontSize: 32 },
     heroDeltaBadge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: spacing.sm },
-    heroDelta: { color: colors.primaryForeground, opacity: 0.9, fontFamily: fontFamily.medium, fontSize: 12 },
+    heroDelta: { color: "#ffffff", opacity: 0.9, fontFamily: fontFamily.medium, fontSize: 12 },
     quickActions: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.xl },
     quickAction: { flex: 1, alignItems: "center", gap: spacing.xs, paddingVertical: spacing.sm },
     quickActionIcon: {
