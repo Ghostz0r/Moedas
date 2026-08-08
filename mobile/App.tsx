@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   useFonts,
   Inter_400Regular,
@@ -67,14 +68,16 @@ export default function App() {
   }
 
   return (
-    <GestureHandlerRootView style={styles.flex}>
-      <ThemeProvider>
-        <AuthProvider>
-          <AppContent />
-          <ThemedStatusBar />
-        </AuthProvider>
-      </ThemeProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={styles.flex}>
+        <ThemeProvider>
+          <AuthProvider>
+            <AppContent />
+            <ThemedStatusBar />
+          </AuthProvider>
+        </ThemeProvider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 
