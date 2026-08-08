@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { LineChart, PieChart } from "react-native-gifted-charts";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,10 +31,14 @@ const INSIGHT_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   "wallet-warning": "alert-circle",
 };
 
+const HERO_CARD_HEIGHT = 190;
+
 export function PainelScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList, "Painel">>();
+  const { width: screenWidth } = useWindowDimensions();
+  const heroCardWidth = screenWidth - spacing.lg * 2;
   const [dashboard, setDashboard] = useState<FullDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -98,19 +102,26 @@ export function PainelScreen() {
 
       {dashboard && (
         <>
-          <LinearGradient colors={[colors.primary, colors.chart3]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-            <View style={styles.heroTop}>
-              <View style={styles.heroTextBlock}>
-                <Text style={styles.heroLabel}>Saldo total</Text>
-                <Text style={styles.heroValue}>{formatAmountCents(dashboard.netWorthCents)}</Text>
-                {dashboard.netWorthDeltaPct !== null && (
-                  <View style={styles.heroDeltaBadge}>
-                    <Ionicons name={dashboard.netWorthDeltaPct >= 0 ? "arrow-up" : "arrow-down"} size={11} color="#fff" />
-                    <Text style={styles.heroDelta}>{Math.abs(Math.round(dashboard.netWorthDeltaPct))}% vs. mês anterior</Text>
-                  </View>
-                )}
+          <LinearGradient
+            colors={[colors.primary, colors.chart3]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.heroCard, { height: HERO_CARD_HEIGHT }]}
+          >
+            {sparklineData && sparklineData.length >= 2 && (
+              <View style={styles.heroChartBg} pointerEvents="none">
+                <Sparkline data={sparklineData} color="#ffffff" width={heroCardWidth} height={HERO_CARD_HEIGHT} />
               </View>
-              {sparklineData && sparklineData.length >= 2 && <Sparkline data={sparklineData} color="#ffffff" />}
+            )}
+            <View style={styles.heroContent}>
+              <Text style={styles.heroLabel}>Saldo total</Text>
+              <Text style={styles.heroValue}>{formatAmountCents(dashboard.netWorthCents)}</Text>
+              {dashboard.netWorthDeltaPct !== null && (
+                <View style={styles.heroDeltaBadge}>
+                  <Ionicons name={dashboard.netWorthDeltaPct >= 0 ? "arrow-up" : "arrow-down"} size={11} color="#fff" />
+                  <Text style={styles.heroDelta}>{Math.abs(Math.round(dashboard.netWorthDeltaPct))}% vs. mês anterior</Text>
+                </View>
+              )}
             </View>
           </LinearGradient>
 
@@ -294,9 +305,9 @@ function makeStyles(colors: ThemeColors) {
     container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.lg, paddingBottom: spacing.xxl * 1.5 },
     error: { color: colors.destructive, marginBottom: spacing.md, fontFamily: fontFamily.regular },
-    heroCard: { borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.md },
-    heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
-    heroTextBlock: { flex: 1 },
+    heroCard: { borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.md, overflow: "hidden", justifyContent: "flex-end" },
+    heroChartBg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.9 },
+    heroContent: {},
     // Deliberately hardcoded white, not colors.primaryForeground — that
     // token is calibrated for text on the *button* primary color, which in
     // dark mode is near-black (correct for a light-blue button, wrong on
