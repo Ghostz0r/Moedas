@@ -38,20 +38,28 @@ function Badge({
   ...props
 }: React.ComponentProps<"span"> &
   VariantProps<typeof badgeVariants> & { asChild?: boolean; dot?: boolean }) {
-  const Comp = asChild ? Slot.Root : "span"
+  const sharedProps = {
+    "data-slot": "badge" as const,
+    "data-variant": variant,
+    className: cn(badgeVariants({ variant }), className),
+    ...props,
+  }
+
+  // Slot requires exactly one React element as its child — `{dot && !asChild
+  // && (...)}` evaluates to `false` (still a distinct child node) whenever
+  // dot is unset, which made Slot see two children (`false` + `children`)
+  // and throw "Slot failed to slot onto its children" for every asChild
+  // usage. Splitting the branch keeps Slot.Root's child to exactly
+  // `children`, with the dot only ever rendered in the plain <span> path.
+  if (asChild) {
+    return <Slot.Root {...sharedProps}>{children}</Slot.Root>
+  }
 
   return (
-    <Comp
-      data-slot="badge"
-      data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
-      {...props}
-    >
-      {dot && !asChild && (
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-      )}
+    <span {...sharedProps}>
+      {dot && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />}
       {children}
-    </Comp>
+    </span>
   )
 }
 
