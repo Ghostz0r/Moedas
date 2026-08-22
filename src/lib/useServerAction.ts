@@ -10,17 +10,24 @@ import { runServerAction } from "@/lib/runServerAction";
 // invoking `action` directly and catching client-side — a thrown error's
 // message is redacted before it reaches the client in production
 // regardless of catch mechanism, see runServerAction.ts for why.
-export function useServerAction(
-  action: (formData: FormData) => Promise<void>,
+//
+// Generic over the action's argument list — a plain `(formData: FormData)
+// => Promise<void>` action (the common case, `run` used as a <form
+// action={run}>) is just T = [FormData]; an action taking a typed
+// argument directly (e.g. a batch-save action called from a button's
+// onClick, not a form submit) works the same way with T inferred from
+// whatever's passed in.
+export function useServerAction<T extends unknown[]>(
+  action: (...args: T) => Promise<void>,
   options?: { onSuccess?: () => void },
 ) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function run(formData: FormData) {
+  function run(...args: T) {
     setError(null);
     startTransition(async () => {
-      const result = await runServerAction(action, formData);
+      const result = await runServerAction(action, ...args);
       if (result.error) {
         setError(result.error);
       } else {

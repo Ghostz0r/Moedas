@@ -100,6 +100,94 @@ export async function deleteBudget(ctx: ServiceContext, budgetId: string) {
   }
 }
 
+// Multi-month read for the Planeamento grid — one query across the whole
+// visible window instead of one listBudgetStatus call per month.
+export async function listBudgetsForMonths(
+  ctx: ServiceContext,
+  monthKeys: string[],
+): Promise<{ categoryId: string; month: string; amountCents: number }[]> {
+  if (monthKeys.length === 0) return [];
+
+  const { data, error } = await ctx.supabase
+    .from("budgets")
+    .select("category_id, month, amount_planned_cents")
+    .eq("household_id", ctx.householdId)
+    .in("month", monthKeys);
+
+  if (error) {
+    throw new ServiceError("Não foi possível obter o planeamento.", 500);
+  }
+
+  return (data ?? []).map((b) => ({
+    categoryId: b.category_id,
+    month: b.month,
+    amountCents: b.amount_planned_cents,
+  }));
+}
+
+export type PlanEntry = { categoryId: string; month: string; amount: string };
+
+// Batch write for the Planeamento grid — the client only sends cells the
+// user actually touched, each either a positive amount (upsert) or a
+// blank/unparseable value (clear — deletes any existing row for that
+// category+month, if one exists). A blank/garbage cell never fails the
+// whole save; it's simply cleared rather than kept as a stale value.
+export async function saveBudgetPlan(ctx: ServiceContext, entries: PlanEntry[]) {
+  const toUpsert: { household_id: string; category_id: string; month: string; amount_planned_cents: number; rollover: boolean }[] = [];
+  const toClear: { categoryId: string; month: string }[] = [];
+
+  for (const entry of entries) {
+    if (!entry.categoryId || !entry.month) continue;
+
+    const trimmed = entry.amount.trim();
+    let amountCents = 0;
+    if (trimmed !== "") {
+      try {
+        amountCents = parseAmountToCents(trimmed);
+      } catch {
+        amountCents = 0;
+      }
+    }
+
+    if (amountCents > 0) {
+      toUpsert.push({
+        household_id: ctx.householdId,
+        category_id: entry.categoryId,
+        month: entry.month,
+        amount_planned_cents: amountCents,
+        rollover: false,
+      });
+    } else {
+      toClear.push({ categoryId: entry.categoryId, month: entry.month });
+    }
+  }
+
+  if (toUpsert.length > 0) {
+    const { error } = await ctx.supabase
+      .from("budgets")
+      .upsert(toUpsert, { onConflict: "household_id,category_id,month" });
+    if (error) {
+      throw new ServiceError("Não foi possível guardar o planeamento.", 500);
+    }
+  }
+
+  if (toClear.length > 0) {
+    const results = await Promise.all(
+      toClear.map((entry) =>
+        ctx.supabase
+          .from("budgets")
+          .delete()
+          .eq("household_id", ctx.householdId)
+          .eq("category_id", entry.categoryId)
+          .eq("month", entry.month),
+      ),
+    );
+    if (results.some((r) => r.error)) {
+      throw new ServiceError("Não foi possível guardar o planeamento.", 500);
+    }
+  }
+}
+
 export async function copyPreviousMonthBudgets(ctx: ServiceContext, month: string) {
   if (!month) {
     throw new ServiceError("Mês em falta.", 400);

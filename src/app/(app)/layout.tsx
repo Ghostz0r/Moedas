@@ -21,6 +21,7 @@ const NAV_LINKS: NavLink[] = [
   { href: "/contas", label: "Contas" },
   { href: "/transacoes", label: "Transações" },
   { href: "/orcamentos", label: "Orçamentos" },
+  { href: "/planeamento", label: "Planeamento" },
   { href: "/objetivos", label: "Objetivos" },
   { href: "/dividas", label: "Dívidas" },
 ];

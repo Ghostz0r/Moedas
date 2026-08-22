@@ -37,6 +37,19 @@ export async function deleteBudget(formData: FormData) {
   revalidatePath("/orcamentos");
 }
 
+// Not a FormData adapter like the others — called directly from the
+// Planeamento grid's "Guardar" button with a typed array, not a form
+// submit (see useServerAction's generic form, which supports both shapes).
+export async function saveBudgetPlan(entries: budgetsService.PlanEntry[]) {
+  const current = await requireHousehold();
+  const supabase = await createClient();
+
+  await budgetsService.saveBudgetPlan({ supabase, householdId: current.householdId }, entries);
+
+  revalidatePath("/orcamentos");
+  revalidatePath("/planeamento");
+}
+
 export async function copyPreviousMonthBudgets(formData: FormData) {
   const current = await requireHousehold();
   const supabase = await createClient();
