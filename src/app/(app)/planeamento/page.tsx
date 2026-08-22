@@ -1,59 +1,60 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
-import { resolveMonth, resolveMonthRange, shiftMonthParam } from "@/lib/month";
+import { resolveMonth, shiftMonthParam } from "@/lib/month";
 import { spendByCategoryId } from "@/lib/analytics";
 import * as budgetsService from "@/server/services/budgets";
-import { PlanningGrid } from "./PlanningGrid";
+import { PlanningPanel } from "./PlanningPanel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
-const WINDOW_SIZE = 6;
 const REFERENCE_MONTHS = 3;
 
 export default async function PlaneamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ inicio?: string }>;
+  searchParams: Promise<{ mes?: string }>;
 }) {
-  const { inicio } = await searchParams;
+  const { mes } = await searchParams;
   const current = await requireHousehold();
   const supabase = await createClient();
-
-  const months = resolveMonthRange(inicio, WINDOW_SIZE);
-  const monthKeys = months.map((m) => m.key);
-  const isCurrentWindow = months[0].isCurrent;
-  const prevWindowParam = shiftMonthParam(inicio, -WINDOW_SIZE);
-  const nextWindowParam = shiftMonthParam(inicio, WINDOW_SIZE);
+  const month = resolveMonth(mes);
 
   // Reference figures use the last REFERENCE_MONTHS *fully elapsed* months
-  // (strictly before the current month) — including a partial current
-  // month here would skew the average low and mislead the planning grid.
+  // (strictly before the current real month) — including a partial
+  // in-progress month here would skew both averages low and mislead the
+  // planning tools (auto-distribute, "Média" quick-action).
   const nowMonth = resolveMonth();
   const referenceStartMonth = resolveMonth(shiftMonthParam(undefined, -REFERENCE_MONTHS));
 
-  const [{ data: categories }, budgetsForWindow, { data: referenceExpenses }] = await Promise.all([
+  const [{ data: categories }, budgetsForMonth, { data: referenceTx }] = await Promise.all([
     supabase
       .from("categories")
-      .select("id, name")
+      .select("id, name, sort_order")
       .eq("household_id", current.householdId)
       .eq("type", "expense")
-      .order("name"),
-    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, monthKeys),
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true }),
+    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, [month.key]),
     supabase
       .from("transactions")
       .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
       .eq("household_id", current.householdId)
-      .lt("amount_cents", 0)
       .gte("date", referenceStartMonth.start)
       .lt("date", nowMonth.start),
   ]);
 
-  const referenceTotals = spendByCategoryId(referenceExpenses ?? []);
-  const referenceAverages: Record<string, number> = {};
-  for (const [categoryId, total] of referenceTotals) {
-    referenceAverages[categoryId] = Math.round(total / REFERENCE_MONTHS);
+  const expenseRows = (referenceTx ?? []).filter((tx) => tx.amount_cents < 0);
+  const referenceExpenseTotals = spendByCategoryId(expenseRows);
+  const referenceExpenseAverages: Record<string, number> = {};
+  for (const [categoryId, total] of referenceExpenseTotals) {
+    referenceExpenseAverages[categoryId] = Math.round(total / REFERENCE_MONTHS);
   }
+
+  const referenceIncomeTotal = (referenceTx ?? [])
+    .filter((tx) => tx.amount_cents > 0)
+    .reduce((sum, tx) => sum + tx.amount_cents, 0);
+  const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
 
   return (
     <div className="flex flex-col gap-8">
@@ -61,39 +62,39 @@ export default async function PlaneamentoPage({
         <div>
           <h1>Planeamento</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Defina orçamentos por categoria para vários meses de uma vez
+            {month.label.charAt(0).toUpperCase() + month.label.slice(1)}
           </p>
         </div>
         <div className="flex items-center gap-1">
           <Button asChild variant="outline" size="sm">
-            <Link href={`/planeamento?inicio=${prevWindowParam}`}>← Meses anteriores</Link>
+            <Link href={`/planeamento?mes=${month.prevParam}`}>← Anterior</Link>
           </Button>
-          {!isCurrentWindow && (
+          {!month.isCurrent && (
             <Button asChild variant="ghost" size="sm">
               <Link href="/planeamento">Mês atual</Link>
             </Button>
           )}
           <Button asChild variant="outline" size="sm">
-            <Link href={`/planeamento?inicio=${nextWindowParam}`}>Meses seguintes →</Link>
+            <Link href={`/planeamento?mes=${month.nextParam}`}>Seguinte →</Link>
           </Button>
         </div>
       </div>
 
       <Card size="sm">
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Orçamento por categoria e mês</CardTitle>
+          <CardTitle className="text-sm font-medium">Painel de planeamento</CardTitle>
           <p className="text-xs text-muted-foreground">
-            A coluna &quot;Média&quot; mostra a despesa real média dos últimos {REFERENCE_MONTHS} meses, só como
-            referência.
+            Baseado na despesa e receita reais médias dos últimos {REFERENCE_MONTHS} meses, só como referência.
           </p>
         </CardHeader>
         <CardContent>
           {categories?.length ? (
-            <PlanningGrid
-              months={months.map((m) => ({ key: m.key, shortLabel: m.shortLabel, isCurrent: m.isCurrent }))}
-              categories={categories}
-              existingBudgets={budgetsForWindow}
-              referenceAverages={referenceAverages}
+            <PlanningPanel
+              month={month.key}
+              categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+              existingBudgets={budgetsForMonth}
+              referenceExpenseAverages={referenceExpenseAverages}
+              referenceIncomeAverage={referenceIncomeAverage}
             />
           ) : (
             <p className="text-sm text-muted-foreground">
