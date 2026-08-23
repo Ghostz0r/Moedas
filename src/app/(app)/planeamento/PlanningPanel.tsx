@@ -12,17 +12,18 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Sparkles, Wand2 } from "lucide-react";
+import { GripVertical, Lightbulb, Wand2 } from "lucide-react";
 import { saveBudgetPlan } from "@/lib/actions/budgets";
 import { reorderCategories } from "@/lib/actions/categories";
 import { useServerAction } from "@/lib/useServerAction";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { shiftMonthParam } from "@/lib/month";
 import { CategoryIcon } from "@/lib/categoryIcons";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { ToolsMenu } from "./ToolsMenu";
 
 type Category = { id: string; name: string };
 type ExistingBudget = { categoryId: string; month: string; amountCents: number };
@@ -44,12 +45,14 @@ function toCents(raw: string): number {
 
 export function PlanningPanel({
   month,
+  previousMonth,
   categories,
   existingBudgets,
   referenceExpenseAverages,
   referenceIncomeAverage,
 }: {
   month: string;
+  previousMonth: string;
   categories: Category[];
   existingBudgets: ExistingBudget[];
   referenceExpenseAverages: Record<string, number>;
@@ -59,18 +62,24 @@ export function PlanningPanel({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [order, setOrder] = useState<string[]>(categories.map((c) => c.id));
   const [copyMonths, setCopyMonths] = useState("3");
-  const [increasePercent, setIncreasePercent] = useState("10");
+  const [justSaved, setJustSaved] = useState(false);
 
   const categoriesById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const existingByCategory = useMemo(
     () => new Map(existingBudgets.filter((b) => b.month === month).map((b) => [b.categoryId, b.amountCents])),
     [existingBudgets, month],
   );
+  const previousByCategory = useMemo(
+    () => new Map(existingBudgets.filter((b) => b.month === previousMonth).map((b) => [b.categoryId, b.amountCents])),
+    [existingBudgets, previousMonth],
+  );
 
   const { run: runSave, isPending: isSaving, error: saveError } = useServerAction(saveBudgetPlan, {
     onSuccess: () => {
       setEdits({});
+      setJustSaved(true);
       router.refresh();
+      setTimeout(() => setJustSaved(false), 3000);
     },
   });
   const { run: runReorder, error: reorderError } = useServerAction(reorderCategories, {
@@ -93,6 +102,27 @@ export function PlanningPanel({
   const totalPlannedCents = order.reduce((sum, id) => sum + getCents(id), 0);
   const unallocatedCents = referenceIncomeAverage - totalPlannedCents;
   const savingsRate = referenceIncomeAverage > 0 ? Math.round((unallocatedCents / referenceIncomeAverage) * 100) : null;
+  const allocationPercent = referenceIncomeAverage > 0 ? (totalPlannedCents / referenceIncomeAverage) * 100 : 0;
+  const unplannedIds = order.filter((id) => getCents(id) === 0);
+  const isDirty = Object.keys(edits).length > 0;
+
+  const insight = useMemo(
+    () =>
+      computeInsight({
+        order,
+        categoriesById,
+        getCents,
+        referenceExpenseAverages,
+        referenceIncomeAverage,
+        totalPlannedCents,
+        unplannedCount: unplannedIds.length,
+      }),
+    // getCents reads from edits/existingByCategory via closures already
+    // captured above — those are the real dependencies, not the function
+    // identity itself, which changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [order, categoriesById, edits, existingByCategory, referenceExpenseAverages, referenceIncomeAverage, totalPlannedCents, unplannedIds.length],
+  );
 
   function handleQuickAverage(categoryId: string) {
     setCents(categoryId, referenceExpenseAverages[categoryId] ?? 0);
@@ -107,34 +137,58 @@ export function PlanningPanel({
     setCents(categoryId, 0);
   }
 
-  function handleIncreaseAll() {
-    const pct = Number.parseFloat(increasePercent.replace(",", "."));
-    if (Number.isNaN(pct)) return;
+  function handleAdjustAll(percent: number) {
     setEdits((prev) => {
       const next = { ...prev };
       for (const id of order) {
         const base = getCents(id) || referenceExpenseAverages[id] || 0;
-        if (base > 0) next[id] = toAmountString(Math.round(base * (1 + pct / 100)));
+        if (base > 0) next[id] = toAmountString(Math.max(0, Math.round(base * (1 + percent / 100))));
       }
       return next;
     });
   }
 
   function handleAutoDistribute() {
-    const unplanned = order.filter((id) => getCents(id) === 0);
-    if (unplanned.length === 0 || unallocatedCents <= 0) return;
+    if (unplannedIds.length === 0 || unallocatedCents <= 0) return;
 
-    const weights = unplanned.map((id) => referenceExpenseAverages[id] ?? 0);
+    const weights = unplannedIds.map((id) => referenceExpenseAverages[id] ?? 0);
     const totalWeight = weights.reduce((sum, w) => sum + w, 0);
 
     setEdits((prev) => {
       const next = { ...prev };
-      unplanned.forEach((id, i) => {
-        const share = totalWeight > 0 ? weights[i] / totalWeight : 1 / unplanned.length;
+      unplannedIds.forEach((id, i) => {
+        const share = totalWeight > 0 ? weights[i] / totalWeight : 1 / unplannedIds.length;
         next[id] = toAmountString(Math.round(unallocatedCents * share));
       });
       return next;
     });
+  }
+
+  function handleCopyPreviousMonth() {
+    if (previousByCategory.size === 0) return;
+    setEdits((prev) => {
+      const next = { ...prev };
+      for (const [categoryId, cents] of previousByCategory) {
+        next[categoryId] = toAmountString(cents);
+      }
+      return next;
+    });
+  }
+
+  function handleClearPlanning() {
+    setEdits((prev) => {
+      const next = { ...prev };
+      for (const id of order) next[id] = "";
+      return next;
+    });
+  }
+
+  function handleResetOrder() {
+    const alphabetical = [...order].sort((a, b) =>
+      (categoriesById.get(a)?.name ?? "").localeCompare(categoriesById.get(b)?.name ?? "", "pt"),
+    );
+    setOrder(alphabetical);
+    runReorder(alphabetical);
   }
 
   function handleReset() {
@@ -149,7 +203,7 @@ export function PlanningPanel({
     runSave(entries);
   }
 
-  function handleCopyForward() {
+  function handleCopyForwardAndSave() {
     const n = Math.max(1, Math.min(24, Number.parseInt(copyMonths, 10) || 0));
     const monthsAhead: string[] = [];
     let cursor = month.slice(0, 7);
@@ -158,9 +212,7 @@ export function PlanningPanel({
       monthsAhead.push(`${cursor}-01`);
     }
 
-    const currentEntries = order
-      .filter((id) => getCents(id) > 0)
-      .map((id) => ({ categoryId: id, amount: getValue(id) }));
+    const currentEntries = order.filter((id) => getCents(id) > 0).map((id) => ({ categoryId: id, amount: getValue(id) }));
 
     const entries = [
       ...currentEntries.map((e) => ({ ...e, month })),
@@ -184,63 +236,78 @@ export function PlanningPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryTile label="Receita esperada" value={formatAmountCents(referenceIncomeAverage)} />
-        <SummaryTile label="Total planeado" value={formatAmountCents(totalPlannedCents)} />
-        <SummaryTile
-          label="Por atribuir"
-          value={formatAmountCents(unallocatedCents)}
-          tone={unallocatedCents < 0 ? "destructive" : "default"}
-        />
-        <SummaryTile
-          label="Taxa de poupança implícita"
-          value={savingsRate !== null ? `${savingsRate}%` : "—"}
-          tone={savingsRate !== null && savingsRate < 0 ? "destructive" : "default"}
-        />
-      </div>
+      {/* Allocation overview — the hero of the page. */}
+      <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
+          <div>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Por atribuir</p>
+            <p
+              className={cn(
+                "mt-1 text-3xl font-semibold tabular-nums",
+                unallocatedCents < 0 ? "text-destructive" : "text-foreground",
+              )}
+            >
+              {formatAmountCents(unallocatedCents)}
+            </p>
+          </div>
+          {savingsRate !== null && (
+            <div>
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Poupança implícita</p>
+              <p className={cn("mt-1 text-3xl font-semibold tabular-nums", savingsRate < 0 ? "text-destructive" : "text-foreground")}>
+                {savingsRate}%
+              </p>
+            </div>
+          )}
+          {unallocatedCents > 0 && unplannedIds.length > 0 && (
+            <Button size="sm" variant="outline" className="ml-auto self-center" onClick={handleAutoDistribute}>
+              <Wand2 className="size-3.5" /> Distribuir
+            </Button>
+          )}
+        </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border/70 bg-muted/40 p-3">
-        <Button type="button" variant="outline" size="sm" onClick={handleAutoDistribute}>
-          <Wand2 className="size-3.5" /> Distribuir automaticamente
-        </Button>
-        <div className="flex items-end gap-1.5">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="increasePercent" className="text-xs text-muted-foreground">
-              Aumentar tudo (%)
-            </Label>
-            <Input
-              id="increasePercent"
-              value={increasePercent}
-              onChange={(e) => setIncreasePercent(e.target.value)}
-              className="h-8 w-16"
-              inputMode="decimal"
-            />
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={handleIncreaseAll}>
-            Aplicar
-          </Button>
+        <div className="mt-5">
+          <Progress
+            value={Math.min(100, Math.max(0, allocationPercent))}
+            indicatorClassName={unallocatedCents < 0 ? "bg-destructive" : undefined}
+          />
+          {unallocatedCents < 0 && (
+            <p className="mt-1.5 text-xs font-medium text-destructive">
+              Plano acima da receita esperada em {formatAmountCents(Math.abs(unallocatedCents))}
+            </p>
+          )}
         </div>
-        <div className="flex items-end gap-1.5">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="copyMonths" className="text-xs text-muted-foreground">
-              Copiar para os próximos (meses)
-            </Label>
-            <Input
-              id="copyMonths"
-              value={copyMonths}
-              onChange={(e) => setCopyMonths(e.target.value)}
-              className="h-8 w-16"
-              inputMode="numeric"
-            />
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={handleCopyForward} disabled={isSaving}>
-            <Sparkles className="size-3.5" /> Copiar e guardar
-          </Button>
+
+        <div className="mt-4 flex flex-wrap gap-x-8 gap-y-1.5 text-sm">
+          <span className="text-muted-foreground">
+            Receita esperada <span className="font-medium text-foreground tabular-nums">{formatAmountCents(referenceIncomeAverage)}</span>
+          </span>
+          <span className="text-muted-foreground">
+            Planeado <span className="font-medium text-foreground tabular-nums">{formatAmountCents(totalPlannedCents)}</span>
+          </span>
         </div>
-        <Button type="button" variant="ghost" size="sm" onClick={handleReset} className="ml-auto text-muted-foreground">
-          Repor
-        </Button>
-      </div>
+      </section>
+
+      {insight && (
+        <div className="flex items-start gap-2 rounded-lg bg-accent/60 px-3.5 py-2.5 text-sm text-accent-foreground">
+          <Lightbulb className="mt-0.5 size-4 shrink-0" />
+          <p>{insight}</p>
+        </div>
+      )}
+
+      <ToolsMenu
+        unallocatedCents={unallocatedCents}
+        unplannedCount={unplannedIds.length}
+        onDistribute={handleAutoDistribute}
+        onAdjustAll={handleAdjustAll}
+        onCopyPreviousMonth={handleCopyPreviousMonth}
+        hasPreviousMonthData={previousByCategory.size > 0}
+        copyForwardCount={copyMonths}
+        onCopyForwardCountChange={setCopyMonths}
+        onCopyForwardAndSave={handleCopyForwardAndSave}
+        isSaving={isSaving}
+        onClearPlanning={handleClearPlanning}
+        onResetOrder={handleResetOrder}
+      />
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={order} strategy={rectSortingStrategy}>
@@ -267,33 +334,79 @@ export function PlanningPanel({
       </DndContext>
       {reorderError && <p className="text-sm text-destructive">{reorderError}</p>}
 
-      <div className="flex items-center gap-3">
-        <Button type="button" onClick={handleSave} disabled={isSaving}>
-          {isSaving ? "A guardar..." : "Guardar"}
-        </Button>
-        {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5",
+          isDirty ? "border-primary/25 bg-primary/5" : "border-border/50 bg-muted/25",
+        )}
+      >
+        <p className="text-sm text-muted-foreground">
+          {isDirty ? "Alterações por guardar" : justSaved ? "Planeamento guardado" : "Sem alterações por guardar"}
+        </p>
+        <div className="flex items-center gap-2">
+          {isDirty && (
+            <Button type="button" variant="ghost" size="sm" onClick={handleReset}>
+              Repor
+            </Button>
+          )}
+          <Button type="button" size="sm" variant={isDirty ? "default" : "secondary"} onClick={handleSave} disabled={!isDirty || isSaving}>
+            {isSaving ? "A guardar..." : "Guardar planeamento"}
+          </Button>
+        </div>
+        {saveError && <p className="w-full text-sm text-destructive">{saveError}</p>}
       </div>
     </div>
   );
 }
 
-function SummaryTile({
-  label,
-  value,
-  tone = "default",
+function computeInsight({
+  order,
+  categoriesById,
+  getCents,
+  referenceExpenseAverages,
+  referenceIncomeAverage,
+  totalPlannedCents,
+  unplannedCount,
 }: {
-  label: string;
-  value: string;
-  tone?: "default" | "destructive";
-}) {
-  return (
-    <div className="rounded-lg border border-border/70 bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-lg font-semibold ${tone === "destructive" ? "text-destructive" : "text-foreground"}`}>
-        {value}
-      </p>
-    </div>
-  );
+  order: string[];
+  categoriesById: Map<string, Category>;
+  getCents: (id: string) => number;
+  referenceExpenseAverages: Record<string, number>;
+  referenceIncomeAverage: number;
+  totalPlannedCents: number;
+  unplannedCount: number;
+}): string | null {
+  // Priority 1: the category planned furthest above its own history, if
+  // it's a meaningful gap (not just noise) — the single most actionable
+  // thing a user could look at.
+  let worstOverage: { name: string; deltaCents: number } | null = null;
+  for (const id of order) {
+    const planned = getCents(id);
+    const average = referenceExpenseAverages[id] ?? 0;
+    if (planned <= 0 || average <= 0) continue;
+    const deltaCents = planned - average;
+    if (deltaCents > average * 0.2 && deltaCents > 2000 && (!worstOverage || deltaCents > worstOverage.deltaCents)) {
+      worstOverage = { name: categoriesById.get(id)?.name ?? "", deltaCents };
+    }
+  }
+  if (worstOverage) {
+    return `${worstOverage.name} está ${formatAmountCents(worstOverage.deltaCents)} acima da média dos últimos 3 meses.`;
+  }
+
+  // Priority 2: categories still waiting on a decision.
+  if (unplannedCount > 0) {
+    return `${unplannedCount} categoria${unplannedCount === 1 ? "" : "s"} ainda ${
+      unplannedCount === 1 ? "não tem" : "não têm"
+    } orçamento definido.`;
+  }
+
+  // Priority 3: the overall picture, always available once income is known.
+  if (referenceIncomeAverage > 0) {
+    const allocatedPct = Math.round((totalPlannedCents / referenceIncomeAverage) * 100);
+    return `Com o plano atual, está a reservar ${allocatedPct}% da receita para despesas.`;
+  }
+
+  return null;
 }
 
 function CategoryCard({
@@ -319,8 +432,10 @@ function CategoryCard({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.6 : 1,
   };
+
+  const plannedCents = toCents(value);
+  const status = computeCardStatus(plannedCents, referenceAverage);
 
   return (
     <div
@@ -331,47 +446,76 @@ function CategoryCard({
       // node to measure/position, so this replicates Card's own classes on
       // a plain div instead of nesting <Card> inside (which would just
       // move the same ref problem down one level).
-      className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border/70 bg-card p-4 text-sm text-card-foreground shadow-[var(--elev-sm)] dark:border-border"
+      className={cn(
+        "group flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card p-3.5 text-sm text-card-foreground shadow-[var(--elev-sm)] transition-shadow dark:border-border",
+        isDragging ? "shadow-[var(--elev-md)] opacity-90" : "hover:shadow-[var(--elev-md)]",
+      )}
     >
       <div className="flex items-center gap-2">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <CategoryIcon name={name} className="size-3.5" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
         <button
           type="button"
           {...attributes}
           {...listeners}
-          className="cursor-grab text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing"
+          className="shrink-0 cursor-grab text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/50 hover:text-muted-foreground! active:cursor-grabbing"
           aria-label={`Reordenar ${name}`}
         >
           <GripVertical className="size-4" />
         </button>
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <CategoryIcon name={name} className="size-3.5" />
-        </span>
-        <span className="truncate text-sm font-medium text-foreground">{name}</span>
       </div>
 
-      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="0,00" inputMode="decimal" />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="0,00"
+        inputMode="decimal"
+        className="h-9 text-base font-semibold tabular-nums"
+      />
 
-      <p className="text-xs text-muted-foreground">
-        Média: {referenceAverage > 0 ? formatAmountCents(referenceAverage) : "—"}
-      </p>
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">Média {referenceAverage > 0 ? formatAmountCents(referenceAverage) : "—"}</span>
+        {status && (
+          <span
+            className={cn(
+              "font-medium",
+              status.tone === "warn" && "text-warning",
+              status.tone === "positive" && "text-success",
+            )}
+          >
+            {status.label}
+          </span>
+        )}
+      </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        <Badge variant="secondary" asChild>
-          <button type="button" onClick={onQuickIncrease}>
-            +10%
-          </button>
-        </Badge>
-        <Badge variant="secondary" asChild>
-          <button type="button" onClick={onQuickAverage}>
-            Média
-          </button>
-        </Badge>
-        <Badge variant="outline" asChild>
-          <button type="button" onClick={onQuickClear}>
-            Limpar
-          </button>
-        </Badge>
+      <div className="flex items-center gap-3 text-xs">
+        <button type="button" onClick={onQuickIncrease} className="font-medium text-muted-foreground hover:text-foreground">
+          +10%
+        </button>
+        <button type="button" onClick={onQuickAverage} className="font-medium text-muted-foreground hover:text-foreground">
+          Média
+        </button>
+        <button type="button" onClick={onQuickClear} className="font-medium text-muted-foreground hover:text-foreground">
+          Limpar
+        </button>
       </div>
     </div>
   );
+}
+
+function computeCardStatus(plannedCents: number, averageCents: number): { label: string; tone: "warn" | "positive" } | null {
+  if (plannedCents === 0) {
+    return averageCents > 0 ? { label: "Não planeado", tone: "warn" } : null;
+  }
+  if (averageCents <= 0) return null;
+
+  const deltaPct = Math.round(((plannedCents - averageCents) / averageCents) * 100);
+  if (Math.abs(deltaPct) < 5) return null;
+
+  return {
+    label: `${deltaPct > 0 ? "+" : ""}${deltaPct}% vs média`,
+    tone: deltaPct > 0 ? "warn" : "positive",
+  };
 }

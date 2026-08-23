@@ -1,12 +1,13 @@
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { resolveMonth, shiftMonthParam } from "@/lib/month";
 import { spendByCategoryId } from "@/lib/analytics";
 import * as budgetsService from "@/server/services/budgets";
 import { PlanningPanel } from "./PlanningPanel";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 const REFERENCE_MONTHS = 3;
 
@@ -19,6 +20,7 @@ export default async function PlaneamentoPage({
   const current = await requireHousehold();
   const supabase = await createClient();
   const month = resolveMonth(mes);
+  const previousMonth = resolveMonth(month.prevParam);
 
   // Reference figures use the last REFERENCE_MONTHS *fully elapsed* months
   // (strictly before the current real month) — including a partial
@@ -27,7 +29,7 @@ export default async function PlaneamentoPage({
   const nowMonth = resolveMonth();
   const referenceStartMonth = resolveMonth(shiftMonthParam(undefined, -REFERENCE_MONTHS));
 
-  const [{ data: categories }, budgetsForMonth, { data: referenceTx }] = await Promise.all([
+  const [{ data: categories }, budgetsForMonths, { data: referenceTx }] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, sort_order")
@@ -35,7 +37,12 @@ export default async function PlaneamentoPage({
       .eq("type", "expense")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
-    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, [month.key]),
+    // Both the current month (to prefill the grid) and the previous one (to
+    // power the "Copiar mês anterior" tool) — one query, same helper.
+    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, [
+      month.key,
+      previousMonth.key,
+    ]),
     supabase
       .from("transactions")
       .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
@@ -57,52 +64,53 @@ export default async function PlaneamentoPage({
   const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1>Planeamento</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {month.label.charAt(0).toUpperCase() + month.label.slice(1)}
-          </p>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/planeamento?mes=${month.prevParam}`}>← Anterior</Link>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <h1 className="self-start">Planeamento</h1>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="ghost" size="icon-sm" aria-label="Mês anterior">
+            <Link href={`/planeamento?mes=${month.prevParam}`}>
+              <ChevronLeft />
+            </Link>
           </Button>
-          {!month.isCurrent && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/planeamento">Mês atual</Link>
-            </Button>
-          )}
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/planeamento?mes=${month.nextParam}`}>Seguinte →</Link>
+          <div className="min-w-36">
+            <p className="text-lg font-semibold text-foreground capitalize">{month.label}</p>
+            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+              Planeamento mensal
+              {month.isCurrent && (
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                  Mês atual
+                </Badge>
+              )}
+            </p>
+          </div>
+          <Button asChild variant="ghost" size="icon-sm" aria-label="Mês seguinte">
+            <Link href={`/planeamento?mes=${month.nextParam}`}>
+              <ChevronRight />
+            </Link>
           </Button>
         </div>
+        {!month.isCurrent && (
+          <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
+            <Link href="/planeamento">Voltar ao mês atual</Link>
+          </Button>
+        )}
       </div>
 
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Painel de planeamento</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Baseado na despesa e receita reais médias dos últimos {REFERENCE_MONTHS} meses, só como referência.
-          </p>
-        </CardHeader>
-        <CardContent>
-          {categories?.length ? (
-            <PlanningPanel
-              month={month.key}
-              categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-              existingBudgets={budgetsForMonth}
-              referenceExpenseAverages={referenceExpenseAverages}
-              referenceIncomeAverage={referenceIncomeAverage}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Ainda não tem categorias de despesa configuradas para poder planear.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {categories?.length ? (
+        <PlanningPanel
+          month={month.key}
+          previousMonth={previousMonth.key}
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          existingBudgets={budgetsForMonths}
+          referenceExpenseAverages={referenceExpenseAverages}
+          referenceIncomeAverage={referenceIncomeAverage}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Ainda não tem categorias de despesa configuradas para poder planear.
+        </p>
+      )}
     </div>
   );
 }
