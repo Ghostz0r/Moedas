@@ -69,26 +69,26 @@ export function ToolsMenu({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" onClick={() => setIsDistributeOpen(true)} disabled={!canDistribute}>
+      <Button size="sm" onClick={() => setIsDistributeOpen(true)} disabled={!canDistribute}>
         <Wand2 className="size-3.5" /> Distribuir automaticamente
       </Button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost">
+          <Button size="sm" variant="outline">
             <Settings2 className="size-3.5" /> Ferramentas
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-72">
-          <DropdownMenuLabel>Ajustar todas as categorias</DropdownMenuLabel>
-          <div className="flex flex-wrap gap-1.5 px-1.5 pb-2">
+        <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-2">
+          <DropdownMenuLabel className="px-1">Ajustar todas as categorias</DropdownMenuLabel>
+          <div className="flex flex-wrap gap-2 px-1 pt-1.5 pb-2.5">
             {ADJUST_PRESETS.map((pct) => (
               <Button key={pct} type="button" size="xs" variant="outline" onClick={() => onAdjustAll(pct)}>
                 {pct > 0 ? `+${pct}%` : `${pct}%`}
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+          <div className="flex items-center gap-2 px-1 pb-2">
             <Input
               value={customPercent}
               onChange={(e) => setCustomPercent(e.target.value)}
@@ -101,12 +101,12 @@ export function ToolsMenu({
             </Button>
           </div>
 
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>Copiar</DropdownMenuLabel>
-          <DropdownMenuItem disabled={!hasPreviousMonthData} onSelect={onCopyPreviousMonth}>
+          <DropdownMenuSeparator className="my-2" />
+          <DropdownMenuLabel className="px-1">Copiar</DropdownMenuLabel>
+          <DropdownMenuItem className="mx-1 mt-1 mb-2" disabled={!hasPreviousMonthData} onSelect={onCopyPreviousMonth}>
             Copiar mês anterior
           </DropdownMenuItem>
-          <div className="flex items-center gap-1.5 px-1.5 py-1.5">
+          <div className="flex items-center gap-2 px-1 pb-2">
             <Input
               value={copyForwardCount}
               onChange={(e) => onCopyForwardCountChange(e.target.value)}
@@ -126,10 +126,14 @@ export function ToolsMenu({
             </Button>
           </div>
 
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>Categorias</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={onClearPlanning}>Limpar planeamento</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onResetOrder}>Repor ordem</DropdownMenuItem>
+          <DropdownMenuSeparator className="my-2" />
+          <DropdownMenuLabel className="px-1">Categorias</DropdownMenuLabel>
+          <DropdownMenuItem className="mx-1 mt-1" onSelect={onClearPlanning}>
+            Limpar planeamento
+          </DropdownMenuItem>
+          <DropdownMenuItem className="mx-1 mt-1" onSelect={onResetOrder}>
+            Repor ordem
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

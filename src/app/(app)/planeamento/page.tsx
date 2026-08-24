@@ -64,18 +64,18 @@ export default async function PlaneamentoPage({
   const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <h1 className="self-start">Planeamento</h1>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="icon-sm" aria-label="Mês anterior">
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <h1>Planeamento</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild variant="ghost" size="icon" aria-label="Mês anterior">
             <Link href={`/planeamento?mes=${month.prevParam}`}>
               <ChevronLeft />
             </Link>
           </Button>
-          <div className="min-w-36">
-            <p className="text-lg font-semibold text-foreground capitalize">{month.label}</p>
-            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <div>
+            <p className="text-xl font-semibold text-foreground capitalize">{month.label}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
               Planeamento mensal
               {month.isCurrent && (
                 <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
@@ -84,17 +84,17 @@ export default async function PlaneamentoPage({
               )}
             </p>
           </div>
-          <Button asChild variant="ghost" size="icon-sm" aria-label="Mês seguinte">
+          <Button asChild variant="ghost" size="icon" aria-label="Mês seguinte">
             <Link href={`/planeamento?mes=${month.nextParam}`}>
               <ChevronRight />
             </Link>
           </Button>
+          {!month.isCurrent && (
+            <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
+              <Link href="/planeamento">Voltar ao mês atual</Link>
+            </Button>
+          )}
         </div>
-        {!month.isCurrent && (
-          <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
-            <Link href="/planeamento">Voltar ao mês atual</Link>
-          </Button>
-        )}
       </div>
 
       {categories?.length ? (

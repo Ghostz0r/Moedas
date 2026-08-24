@@ -12,7 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Lightbulb, Wand2 } from "lucide-react";
+import { GripVertical, Lightbulb } from "lucide-react";
 import { saveBudgetPlan } from "@/lib/actions/budgets";
 import { reorderCategories } from "@/lib/actions/categories";
 import { useServerAction } from "@/lib/useServerAction";
@@ -235,39 +235,38 @@ export function PlanningPanel({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Allocation overview — the hero of the page. */}
-      <section className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-          <div>
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Por atribuir</p>
-            <p
-              className={cn(
-                "mt-1 text-3xl font-semibold tabular-nums",
-                unallocatedCents < 0 ? "text-destructive" : "text-foreground",
-              )}
-            >
-              {formatAmountCents(unallocatedCents)}
-            </p>
-          </div>
+    <div className="flex flex-col gap-7">
+      {/* Allocation overview — the hero of the page. One number dominates:
+          how much is still unassigned. Everything else here is context for
+          that number, not a competing headline. */}
+      <section className="rounded-2xl border border-border/60 bg-card p-6 sm:p-7">
+        <div>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Por atribuir</p>
+          <p
+            className={cn(
+              "mt-1.5 text-4xl font-semibold tabular-nums transition-colors",
+              unallocatedCents < 0 ? "text-destructive" : "text-foreground",
+            )}
+          >
+            {formatAmountCents(unallocatedCents)}
+          </p>
           {savingsRate !== null && (
-            <div>
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Poupança implícita</p>
-              <p className={cn("mt-1 text-3xl font-semibold tabular-nums", savingsRate < 0 ? "text-destructive" : "text-foreground")}>
-                {savingsRate}%
-              </p>
-            </div>
-          )}
-          {unallocatedCents > 0 && unplannedIds.length > 0 && (
-            <Button size="sm" variant="outline" className="ml-auto self-center" onClick={handleAutoDistribute}>
-              <Wand2 className="size-3.5" /> Distribuir
-            </Button>
+            <p className={cn("mt-1 text-sm", savingsRate < 0 ? "font-medium text-destructive" : "text-muted-foreground")}>
+              {savingsRate < 0
+                ? `${Math.abs(savingsRate)}% acima da receita esperada`
+                : `${savingsRate}% da receita ainda por atribuir`}
+            </p>
           )}
         </div>
 
-        <div className="mt-5">
+        <div className="mt-6">
+          <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
+            <span>{formatAmountCents(totalPlannedCents)} planeado</span>
+            <span>Receita esperada {formatAmountCents(referenceIncomeAverage)}</span>
+          </div>
           <Progress
             value={Math.min(100, Math.max(0, allocationPercent))}
+            className="h-2"
             indicatorClassName={unallocatedCents < 0 ? "bg-destructive" : undefined}
           />
           {unallocatedCents < 0 && (
@@ -276,21 +275,14 @@ export function PlanningPanel({
             </p>
           )}
         </div>
-
-        <div className="mt-4 flex flex-wrap gap-x-8 gap-y-1.5 text-sm">
-          <span className="text-muted-foreground">
-            Receita esperada <span className="font-medium text-foreground tabular-nums">{formatAmountCents(referenceIncomeAverage)}</span>
-          </span>
-          <span className="text-muted-foreground">
-            Planeado <span className="font-medium text-foreground tabular-nums">{formatAmountCents(totalPlannedCents)}</span>
-          </span>
-        </div>
       </section>
 
       {insight && (
-        <div className="flex items-start gap-2 rounded-lg bg-accent/60 px-3.5 py-2.5 text-sm text-accent-foreground">
-          <Lightbulb className="mt-0.5 size-4 shrink-0" />
-          <p>{insight}</p>
+        <div className="rounded-lg bg-muted/50 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            <Lightbulb className="size-3.5" /> Planeamento
+          </p>
+          <p className="mt-1 text-sm text-foreground">{insight}</p>
         </div>
       )}
 
@@ -311,7 +303,7 @@ export function PlanningPanel({
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={order} strategy={rectSortingStrategy}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {order.map((id) => {
               const category = categoriesById.get(id);
               if (!category) return null;
@@ -336,12 +328,12 @@ export function PlanningPanel({
 
       <div
         className={cn(
-          "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5",
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 transition-colors duration-200",
           isDirty ? "border-primary/25 bg-primary/5" : "border-border/50 bg-muted/25",
         )}
       >
         <p className="text-sm text-muted-foreground">
-          {isDirty ? "Alterações por guardar" : justSaved ? "Planeamento guardado" : "Sem alterações por guardar"}
+          {isDirty ? "Tem alterações por guardar" : justSaved ? "Planeamento guardado" : "Sem alterações por guardar"}
         </p>
         <div className="flex items-center gap-2">
           {isDirty && (
@@ -447,20 +439,22 @@ function CategoryCard({
       // a plain div instead of nesting <Card> inside (which would just
       // move the same ref problem down one level).
       className={cn(
-        "group flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card p-3.5 text-sm text-card-foreground shadow-[var(--elev-sm)] transition-shadow dark:border-border",
+        "group flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-4 text-sm text-card-foreground shadow-[var(--elev-sm)] transition-shadow dark:border-border",
         isDragging ? "shadow-[var(--elev-md)] opacity-90" : "hover:shadow-[var(--elev-md)]",
       )}
     >
-      <div className="flex items-center gap-2">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <CategoryIcon name={name} className="size-3.5" />
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <CategoryIcon name={name} className="size-4" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-base font-medium text-foreground">{name}</span>
+        {/* Faintly visible at rest (touch devices have no hover state to
+            reveal it otherwise), clearly obvious on hover/focus. */}
         <button
           type="button"
           {...attributes}
           {...listeners}
-          className="shrink-0 cursor-grab text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/50 hover:text-muted-foreground! active:cursor-grabbing"
+          className="shrink-0 cursor-grab touch-none text-muted-foreground/30 transition-colors hover:text-muted-foreground! focus-visible:text-muted-foreground! active:cursor-grabbing"
           aria-label={`Reordenar ${name}`}
         >
           <GripVertical className="size-4" />
@@ -472,32 +466,47 @@ function CategoryCard({
         onChange={(e) => onChange(e.target.value)}
         placeholder="0,00"
         inputMode="decimal"
-        className="h-9 text-base font-semibold tabular-nums"
+        className="h-10 text-lg font-semibold tabular-nums"
       />
 
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Média {referenceAverage > 0 ? formatAmountCents(referenceAverage) : "—"}</span>
+      <p className="text-xs text-muted-foreground">
+        Média {referenceAverage > 0 ? formatAmountCents(referenceAverage) : "—"}
         {status && (
-          <span
-            className={cn(
-              "font-medium",
-              status.tone === "warn" && "text-warning",
-              status.tone === "positive" && "text-success",
-            )}
-          >
-            {status.label}
-          </span>
+          <>
+            {" · "}
+            <span
+              className={cn(
+                "font-medium",
+                status.tone === "warn" && "text-warning",
+                status.tone === "positive" && "text-success",
+              )}
+            >
+              {status.label}
+            </span>
+          </>
         )}
-      </div>
+      </p>
 
-      <div className="flex items-center gap-3 text-xs">
-        <button type="button" onClick={onQuickIncrease} className="font-medium text-muted-foreground hover:text-foreground">
+      <div className="-mx-1 flex items-center gap-1 text-xs">
+        <button
+          type="button"
+          onClick={onQuickIncrease}
+          className="rounded px-1.5 py-1 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
           +10%
         </button>
-        <button type="button" onClick={onQuickAverage} className="font-medium text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={onQuickAverage}
+          className="rounded px-1.5 py-1 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
           Média
         </button>
-        <button type="button" onClick={onQuickClear} className="font-medium text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={onQuickClear}
+          className="rounded px-1.5 py-1 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
           Limpar
         </button>
       </div>
