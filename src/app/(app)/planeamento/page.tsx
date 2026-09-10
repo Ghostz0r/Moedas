@@ -37,7 +37,7 @@ export default async function PlaneamentoPage({
   const timelineMonths = [previousMonth, month, nextMonth, next2Month];
   const timelineMonthKeys = timelineMonths.map((m) => m.key);
 
-  const [{ data: categories }, budgetsForMonths, { data: referenceTx }, { data: committedTx }] = await Promise.all([
+  const [{ data: categories }, { data: incomeCategories }, budgetsForMonths, { data: referenceTx }, { data: committedTx }] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, sort_order")
@@ -45,6 +45,7 @@ export default async function PlaneamentoPage({
       .eq("type", "expense")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
+    supabase.from("categories").select("id").eq("household_id", current.householdId).eq("type", "income"),
     budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, timelineMonthKeys),
     supabase
       .from("transactions")
@@ -70,8 +71,14 @@ export default async function PlaneamentoPage({
     referenceExpenseAverages[categoryId] = Math.round(total / REFERENCE_MONTHS);
   }
 
+  // Only transactions actually tagged under an "income" category count
+  // towards expected income — a plain "amount_cents > 0" sum also picks up
+  // uncategorized internal/peer transfers (the household deliberately
+  // leaves those uncategorized, see CLAUDE.md), which would otherwise
+  // inflate "Receita esperada" and, with it, "Por atribuir".
+  const incomeCategoryIds = new Set((incomeCategories ?? []).map((c) => c.id));
   const referenceIncomeTotal = (referenceTx ?? [])
-    .filter((tx) => tx.amount_cents > 0)
+    .filter((tx) => tx.amount_cents > 0 && tx.category_id !== null && incomeCategoryIds.has(tx.category_id))
     .reduce((sum, tx) => sum + tx.amount_cents, 0);
   const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
 
