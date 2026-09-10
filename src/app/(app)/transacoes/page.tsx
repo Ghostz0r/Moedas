@@ -11,6 +11,7 @@ import { ImportarCsv } from "./ImportarCsv";
 import { SplitTransactionDialog } from "./SplitTransactionDialog";
 import { CreateTransactionForm } from "./CreateTransactionForm";
 import { InlineCategorySelect } from "./InlineCategorySelect";
+import { CreateRuleFromTransactionDialog } from "./CreateRuleFromTransactionDialog";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -339,6 +340,13 @@ export default async function TransacoesPage({
                           categories={categories ?? []}
                           existingSplits={tx.splits.map((s) => ({ categoryId: s.categoryId, amountCents: s.amountCents }))}
                         />
+                        {!isSplit && (
+                          <CreateRuleFromTransactionDialog
+                            description={tx.description}
+                            categoryId={tx.categoryId}
+                            categories={categories ?? []}
+                          />
+                        )}
                         {isSplit && (
                         <form action={clearTransactionSplits}>
                           <input type="hidden" name="transactionId" value={tx.id} />
