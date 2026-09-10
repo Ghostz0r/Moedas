@@ -21,6 +21,8 @@ export default async function PlaneamentoPage({
   const supabase = await createClient();
   const month = resolveMonth(mes);
   const previousMonth = resolveMonth(month.prevParam);
+  const nextMonth = resolveMonth(month.nextParam);
+  const next2Month = resolveMonth(nextMonth.nextParam);
 
   // Reference figures use the last REFERENCE_MONTHS *fully elapsed* months
   // (strictly before the current real month) — including a partial
@@ -29,7 +31,13 @@ export default async function PlaneamentoPage({
   const nowMonth = resolveMonth();
   const referenceStartMonth = resolveMonth(shiftMonthParam(undefined, -REFERENCE_MONTHS));
 
-  const [{ data: categories }, budgetsForMonths, { data: referenceTx }] = await Promise.all([
+  // Timeline strip spans previous/current/next/+2 months — one extra query
+  // widened to that whole window, reusing the same listBudgetsForMonths
+  // helper (already accepts an arbitrary month-key array).
+  const timelineMonths = [previousMonth, month, nextMonth, next2Month];
+  const timelineMonthKeys = timelineMonths.map((m) => m.key);
+
+  const [{ data: categories }, budgetsForMonths, { data: referenceTx }, { data: committedTx }] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, sort_order")
@@ -37,18 +45,22 @@ export default async function PlaneamentoPage({
       .eq("type", "expense")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
-    // Both the current month (to prefill the grid) and the previous one (to
-    // power the "Copiar mês anterior" tool) — one query, same helper.
-    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, [
-      month.key,
-      previousMonth.key,
-    ]),
+    budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, timelineMonthKeys),
     supabase
       .from("transactions")
       .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
       .eq("household_id", current.householdId)
       .gte("date", referenceStartMonth.start)
       .lt("date", nowMonth.start),
+    // "Comprometido" — actual spend so far in the browsed month, per
+    // category (same split-aware aggregation Orçamentos already uses).
+    supabase
+      .from("transactions")
+      .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
+      .eq("household_id", current.householdId)
+      .lt("amount_cents", 0)
+      .gte("date", month.start)
+      .lt("date", month.end),
   ]);
 
   const expenseRows = (referenceTx ?? []).filter((tx) => tx.amount_cents < 0);
@@ -62,6 +74,22 @@ export default async function PlaneamentoPage({
     .filter((tx) => tx.amount_cents > 0)
     .reduce((sum, tx) => sum + tx.amount_cents, 0);
   const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
+
+  const committedTotals = spendByCategoryId(committedTx ?? []);
+  const committedExpenseTotals: Record<string, number> = {};
+  for (const [categoryId, total] of committedTotals) {
+    committedExpenseTotals[categoryId] = total;
+  }
+
+  const timeline = timelineMonths.map((m) => {
+    const rows = budgetsForMonths.filter((b) => b.month === m.key);
+    return {
+      param: m.key.slice(0, 7),
+      shortLabel: m.shortLabel,
+      isCurrent: m.isCurrent,
+      totalCents: rows.length > 0 ? rows.reduce((sum, b) => sum + b.amountCents, 0) : null,
+    };
+  });
 
   return (
     <div className="flex flex-col gap-8">
@@ -105,6 +133,9 @@ export default async function PlaneamentoPage({
           existingBudgets={budgetsForMonths}
           referenceExpenseAverages={referenceExpenseAverages}
           referenceIncomeAverage={referenceIncomeAverage}
+          committedExpenseTotals={committedExpenseTotals}
+          isCurrentMonth={month.isCurrent}
+          timeline={timeline}
         />
       ) : (
         <p className="text-sm text-muted-foreground">

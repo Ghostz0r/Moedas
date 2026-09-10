@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Settings2, Wand2 } from "lucide-react";
-import { formatAmountCents } from "@/lib/format";
+import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,6 +33,9 @@ export function ToolsMenu({
   unplannedCount,
   onDistribute,
   onAdjustAll,
+  onApplyAverages,
+  onRoundValues,
+  onDistributeLeaving,
   onCopyPreviousMonth,
   hasPreviousMonthData,
   copyForwardCount,
@@ -46,6 +49,9 @@ export function ToolsMenu({
   unplannedCount: number;
   onDistribute: () => void;
   onAdjustAll: (percent: number) => void;
+  onApplyAverages: () => void;
+  onRoundValues: () => void;
+  onDistributeLeaving: (desiredRemainingCents: number) => void;
   onCopyPreviousMonth: () => void;
   hasPreviousMonthData: boolean;
   copyForwardCount: string;
@@ -57,6 +63,7 @@ export function ToolsMenu({
 }) {
   const [isDistributeOpen, setIsDistributeOpen] = useState(false);
   const [customPercent, setCustomPercent] = useState("");
+  const [leaveAmount, setLeaveAmount] = useState("");
 
   const canDistribute = unallocatedCents > 0 && unplannedCount > 0;
 
@@ -65,6 +72,19 @@ export function ToolsMenu({
     if (Number.isNaN(value)) return;
     onAdjustAll(value);
     setCustomPercent("");
+  }
+
+  function applyDistributeLeaving() {
+    const trimmed = leaveAmount.trim();
+    let cents = 0;
+    if (trimmed !== "") {
+      try {
+        cents = Math.max(0, parseAmountToCents(trimmed));
+      } catch {
+        cents = 0;
+      }
+    }
+    onDistributeLeaving(cents);
   }
 
   return (
@@ -97,6 +117,36 @@ export function ToolsMenu({
               className="h-7 w-16 text-xs"
             />
             <Button type="button" size="xs" variant="outline" onClick={applyCustomPercent}>
+              Aplicar
+            </Button>
+          </div>
+          <DropdownMenuItem className="mx-1" onSelect={onApplyAverages}>
+            Aplicar médias
+          </DropdownMenuItem>
+          <DropdownMenuItem className="mx-1 mt-1 mb-1" onSelect={onRoundValues}>
+            Arredondar valores (€5)
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator className="my-2" />
+          <DropdownMenuLabel className="px-1">Alocar</DropdownMenuLabel>
+          <div className="flex items-center gap-2 px-1 pt-1 pb-2">
+            <span className="text-xs text-muted-foreground">Deixar</span>
+            <Input
+              value={leaveAmount}
+              onChange={(e) => setLeaveAmount(e.target.value)}
+              placeholder="0,00"
+              inputMode="decimal"
+              className="h-7 w-20 text-xs"
+            />
+            <span className="text-xs text-muted-foreground">por atribuir</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="ml-auto"
+              onClick={applyDistributeLeaving}
+              disabled={!canDistribute}
+            >
               Aplicar
             </Button>
           </div>

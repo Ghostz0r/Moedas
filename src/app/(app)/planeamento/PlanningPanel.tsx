@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -12,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Lightbulb } from "lucide-react";
+import { GripVertical, Lightbulb, TrendingDown, TrendingUp } from "lucide-react";
 import { saveBudgetPlan } from "@/lib/actions/budgets";
 import { reorderCategories } from "@/lib/actions/categories";
 import { useServerAction } from "@/lib/useServerAction";
@@ -27,6 +28,8 @@ import { ToolsMenu } from "./ToolsMenu";
 
 type Category = { id: string; name: string };
 type ExistingBudget = { categoryId: string; month: string; amountCents: number };
+type TimelineMonth = { param: string; shortLabel: string; isCurrent: boolean; totalCents: number | null };
+type Insight = { text: string; tone: "positive" | "neutral" | "warning" };
 
 function toAmountString(cents: number): string {
   return cents > 0 ? (cents / 100).toFixed(2).replace(".", ",") : "";
@@ -50,6 +53,9 @@ export function PlanningPanel({
   existingBudgets,
   referenceExpenseAverages,
   referenceIncomeAverage,
+  committedExpenseTotals,
+  isCurrentMonth,
+  timeline,
 }: {
   month: string;
   previousMonth: string;
@@ -57,6 +63,9 @@ export function PlanningPanel({
   existingBudgets: ExistingBudget[];
   referenceExpenseAverages: Record<string, number>;
   referenceIncomeAverage: number;
+  committedExpenseTotals: Record<string, number>;
+  isCurrentMonth: boolean;
+  timeline: TimelineMonth[];
 }) {
   const router = useRouter();
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -105,15 +114,22 @@ export function PlanningPanel({
   const allocationPercent = referenceIncomeAverage > 0 ? (totalPlannedCents / referenceIncomeAverage) * 100 : 0;
   const unplannedIds = order.filter((id) => getCents(id) === 0);
   const isDirty = Object.keys(edits).length > 0;
+  const editCount = Object.keys(edits).length;
 
-  const insight = useMemo(
+  const totalCommittedCents = order.reduce((sum, id) => sum + (committedExpenseTotals[id] ?? 0), 0);
+
+  const previousTotalPlannedCents = order.reduce((sum, id) => sum + (previousByCategory.get(id) ?? 0), 0);
+
+  const insights = useMemo(
     () =>
-      computeInsight({
+      computeInsights({
         order,
         categoriesById,
         getCents,
         referenceExpenseAverages,
         referenceIncomeAverage,
+        committedExpenseTotals,
+        isCurrentMonth,
         totalPlannedCents,
         unplannedCount: unplannedIds.length,
       }),
@@ -121,7 +137,33 @@ export function PlanningPanel({
     // captured above — those are the real dependencies, not the function
     // identity itself, which changes every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [order, categoriesById, edits, existingByCategory, referenceExpenseAverages, referenceIncomeAverage, totalPlannedCents, unplannedIds.length],
+    [
+      order,
+      categoriesById,
+      edits,
+      existingByCategory,
+      referenceExpenseAverages,
+      referenceIncomeAverage,
+      committedExpenseTotals,
+      isCurrentMonth,
+      totalPlannedCents,
+      unplannedIds.length,
+    ],
+  );
+
+  const divergences = useMemo(
+    () => computeDivergences({ order, categoriesById, getCents, referenceExpenseAverages }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [order, categoriesById, edits, existingByCategory, referenceExpenseAverages],
+  );
+
+  const previousSavingsRate =
+    referenceIncomeAverage > 0 ? Math.round(((referenceIncomeAverage - previousTotalPlannedCents) / referenceIncomeAverage) * 100) : null;
+  const savingsRateDelta = savingsRate !== null && previousSavingsRate !== null ? savingsRate - previousSavingsRate : null;
+  const monthDeltas = useMemo(
+    () => computeMonthDeltas({ order, categoriesById, getCents, previousByCategory }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [order, categoriesById, edits, existingByCategory, previousByCategory],
   );
 
   function handleQuickAverage(categoryId: string) {
@@ -148,8 +190,8 @@ export function PlanningPanel({
     });
   }
 
-  function handleAutoDistribute() {
-    if (unplannedIds.length === 0 || unallocatedCents <= 0) return;
+  function distributeAmount(amountToDistribute: number) {
+    if (unplannedIds.length === 0 || amountToDistribute <= 0) return;
 
     const weights = unplannedIds.map((id) => referenceExpenseAverages[id] ?? 0);
     const totalWeight = weights.reduce((sum, w) => sum + w, 0);
@@ -158,8 +200,41 @@ export function PlanningPanel({
       const next = { ...prev };
       unplannedIds.forEach((id, i) => {
         const share = totalWeight > 0 ? weights[i] / totalWeight : 1 / unplannedIds.length;
-        next[id] = toAmountString(Math.round(unallocatedCents * share));
+        next[id] = toAmountString(Math.round(amountToDistribute * share));
       });
+      return next;
+    });
+  }
+
+  function handleAutoDistribute() {
+    distributeAmount(unallocatedCents);
+  }
+
+  // Guarded by construction: if desiredRemainingCents >= unallocatedCents,
+  // the amount clamps to 0 and distributeAmount() no-ops rather than
+  // distributing nothing to every category.
+  function handleDistributeLeaving(desiredRemainingCents: number) {
+    distributeAmount(Math.max(0, unallocatedCents - desiredRemainingCents));
+  }
+
+  function handleApplyAverages() {
+    setEdits((prev) => {
+      const next = { ...prev };
+      for (const id of order) {
+        next[id] = toAmountString(referenceExpenseAverages[id] ?? 0);
+      }
+      return next;
+    });
+  }
+
+  function handleRoundValues() {
+    setEdits((prev) => {
+      const next = { ...prev };
+      for (const id of order) {
+        const cents = getCents(id);
+        if (cents <= 0) continue;
+        next[id] = toAmountString(Math.round(cents / 500) * 500);
+      }
       return next;
     });
   }
@@ -275,14 +350,33 @@ export function PlanningPanel({
             </p>
           )}
         </div>
+
+        <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
+          <span>Comprometido {formatAmountCents(totalCommittedCents)}</span>
+          {totalPlannedCents > 0 && <span>{Math.round((totalCommittedCents / totalPlannedCents) * 100)}% do planeado</span>}
+        </div>
       </section>
 
-      {insight && (
+      {insights.length > 0 && (
         <div className="rounded-lg bg-muted/50 px-4 py-3">
           <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             <Lightbulb className="size-3.5" /> Planeamento
           </p>
-          <p className="mt-1 text-sm text-foreground">{insight}</p>
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {insights.map((item, i) => (
+              <li
+                key={i}
+                className={cn(
+                  "text-sm",
+                  item.tone === "warning" && "font-medium text-warning",
+                  item.tone === "positive" && "text-success",
+                  item.tone === "neutral" && "text-foreground",
+                )}
+              >
+                {item.text}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -291,6 +385,9 @@ export function PlanningPanel({
         unplannedCount={unplannedIds.length}
         onDistribute={handleAutoDistribute}
         onAdjustAll={handleAdjustAll}
+        onApplyAverages={handleApplyAverages}
+        onRoundValues={handleRoundValues}
+        onDistributeLeaving={handleDistributeLeaving}
         onCopyPreviousMonth={handleCopyPreviousMonth}
         hasPreviousMonthData={previousByCategory.size > 0}
         copyForwardCount={copyMonths}
@@ -326,6 +423,21 @@ export function PlanningPanel({
       </DndContext>
       {reorderError && <p className="text-sm text-destructive">{reorderError}</p>}
 
+      {(divergences.length > 0 || previousByCategory.size > 0) && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {divergences.length > 0 && <DivergenceSection items={divergences} />}
+          {previousByCategory.size > 0 && (
+            <PreviousMonthSection
+              totalDeltaCents={totalPlannedCents - previousTotalPlannedCents}
+              savingsRateDelta={savingsRateDelta}
+              topDeltas={monthDeltas}
+            />
+          )}
+        </div>
+      )}
+
+      {timeline.length > 0 && <TimelineStrip months={timeline} currentParam={month.slice(0, 7)} />}
+
       <div
         className={cn(
           "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 transition-colors duration-200",
@@ -333,7 +445,11 @@ export function PlanningPanel({
         )}
       >
         <p className="text-sm text-muted-foreground">
-          {isDirty ? "Tem alterações por guardar" : justSaved ? "Planeamento guardado" : "Sem alterações por guardar"}
+          {isDirty
+            ? `${editCount} alteraç${editCount === 1 ? "ão" : "ões"} por guardar`
+            : justSaved
+              ? "Planeamento guardado"
+              : "Sem alterações por guardar"}
         </p>
         <div className="flex items-center gap-2">
           {isDirty && (
@@ -351,12 +467,14 @@ export function PlanningPanel({
   );
 }
 
-function computeInsight({
+function computeInsights({
   order,
   categoriesById,
   getCents,
   referenceExpenseAverages,
   referenceIncomeAverage,
+  committedExpenseTotals,
+  isCurrentMonth,
   totalPlannedCents,
   unplannedCount,
 }: {
@@ -365,12 +483,35 @@ function computeInsight({
   getCents: (id: string) => number;
   referenceExpenseAverages: Record<string, number>;
   referenceIncomeAverage: number;
+  committedExpenseTotals: Record<string, number>;
+  isCurrentMonth: boolean;
   totalPlannedCents: number;
   unplannedCount: number;
-}): string | null {
-  // Priority 1: the category planned furthest above its own history, if
-  // it's a meaningful gap (not just noise) — the single most actionable
-  // thing a user could look at.
+}): Insight[] {
+  const insights: Insight[] = [];
+
+  // Priority 1: already overspent a planned category this month — the
+  // single most urgent, actionable thing to look at right now.
+  if (isCurrentMonth) {
+    let worstOverspend: { name: string; committedCents: number; plannedCents: number } | null = null;
+    for (const id of order) {
+      const planned = getCents(id);
+      const committed = committedExpenseTotals[id] ?? 0;
+      if (planned <= 0 || committed <= planned) continue;
+      if (!worstOverspend || committed - planned > worstOverspend.committedCents - worstOverspend.plannedCents) {
+        worstOverspend = { name: categoriesById.get(id)?.name ?? "", committedCents: committed, plannedCents: planned };
+      }
+    }
+    if (worstOverspend) {
+      insights.push({
+        text: `Já gastou mais do que planeou em ${worstOverspend.name} (${formatAmountCents(worstOverspend.committedCents)} de ${formatAmountCents(worstOverspend.plannedCents)}).`,
+        tone: "warning",
+      });
+    }
+  }
+
+  // Priority 2: the category planned furthest above its own history, if
+  // it's a meaningful gap (not just noise).
   let worstOverage: { name: string; deltaCents: number } | null = null;
   for (const id of order) {
     const planned = getCents(id);
@@ -382,23 +523,185 @@ function computeInsight({
     }
   }
   if (worstOverage) {
-    return `${worstOverage.name} está ${formatAmountCents(worstOverage.deltaCents)} acima da média dos últimos 3 meses.`;
+    insights.push({
+      text: `${worstOverage.name} está ${formatAmountCents(worstOverage.deltaCents)} acima da média dos últimos 3 meses.`,
+      tone: "warning",
+    });
   }
 
-  // Priority 2: categories still waiting on a decision.
+  // Priority 3: categories still waiting on a decision.
   if (unplannedCount > 0) {
-    return `${unplannedCount} categoria${unplannedCount === 1 ? "" : "s"} ainda ${
-      unplannedCount === 1 ? "não tem" : "não têm"
-    } orçamento definido.`;
+    insights.push({
+      text: `${unplannedCount} categoria${unplannedCount === 1 ? "" : "s"} ainda ${
+        unplannedCount === 1 ? "não tem" : "não têm"
+      } orçamento definido.`,
+      tone: "neutral",
+    });
   }
 
-  // Priority 3: the overall picture, always available once income is known.
+  // Priority 4: how concentrated the plan is in its single largest category.
+  let largest: { name: string; cents: number } | null = null;
+  for (const id of order) {
+    const cents = getCents(id);
+    if (cents > 0 && (!largest || cents > largest.cents)) largest = { name: categoriesById.get(id)?.name ?? "", cents };
+  }
+  if (largest && referenceIncomeAverage > 0) {
+    const pct = Math.round((largest.cents / referenceIncomeAverage) * 100);
+    if (pct >= 10) {
+      insights.push({ text: `${largest.name} representa ${pct}% da receita esperada.`, tone: "neutral" });
+    }
+  }
+
+  // Priority 5 (fallback): the overall picture, always available once
+  // income is known.
   if (referenceIncomeAverage > 0) {
     const allocatedPct = Math.round((totalPlannedCents / referenceIncomeAverage) * 100);
-    return `Com o plano atual, está a reservar ${allocatedPct}% da receita para despesas.`;
+    insights.push({ text: `Com o plano atual, está a reservar ${allocatedPct}% da receita para despesas.`, tone: "neutral" });
   }
 
-  return null;
+  return insights.slice(0, 3);
+}
+
+// Same noise floor as the worst-overage insight above (20%/€20) but
+// stricter than the category card's own 5%-only badge threshold — this
+// list should only ever surface a handful of real signals, not restate
+// every card's badge.
+function computeDivergences({
+  order,
+  categoriesById,
+  getCents,
+  referenceExpenseAverages,
+}: {
+  order: string[];
+  categoriesById: Map<string, Category>;
+  getCents: (id: string) => number;
+  referenceExpenseAverages: Record<string, number>;
+}): { id: string; name: string; deltaCents: number; deltaPct: number }[] {
+  const items: { id: string; name: string; deltaCents: number; deltaPct: number }[] = [];
+  for (const id of order) {
+    const planned = getCents(id);
+    const average = referenceExpenseAverages[id] ?? 0;
+    if (planned <= 0 || average <= 0) continue;
+    const deltaCents = planned - average;
+    if (Math.abs(deltaCents) < 2000 || Math.abs(deltaCents) < average * 0.2) continue;
+    items.push({ id, name: categoriesById.get(id)?.name ?? "", deltaCents, deltaPct: Math.round((deltaCents / average) * 100) });
+  }
+  items.sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents));
+  return items.slice(0, 4);
+}
+
+function computeMonthDeltas({
+  order,
+  categoriesById,
+  getCents,
+  previousByCategory,
+}: {
+  order: string[];
+  categoriesById: Map<string, Category>;
+  getCents: (id: string) => number;
+  previousByCategory: Map<string, number>;
+}): { id: string; name: string; deltaCents: number }[] {
+  const items: { id: string; name: string; deltaCents: number }[] = [];
+  for (const id of order) {
+    const deltaCents = getCents(id) - (previousByCategory.get(id) ?? 0);
+    if (deltaCents === 0) continue;
+    items.push({ id, name: categoriesById.get(id)?.name ?? "", deltaCents });
+  }
+  items.sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents));
+  return items.slice(0, 3);
+}
+
+function DivergenceSection({ items }: { items: { id: string; name: string; deltaCents: number; deltaPct: number }[] }) {
+  return (
+    <div className="rounded-xl border border-border/50 bg-card p-4">
+      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Onde estou a divergir?</p>
+      <ul className="mt-2.5 flex flex-col gap-1.5">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 truncate text-foreground">{item.name}</span>
+            <span className={cn("flex shrink-0 items-center gap-1 font-medium tabular-nums", item.deltaCents > 0 ? "text-warning" : "text-success")}>
+              {item.deltaCents > 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
+              {item.deltaCents > 0 ? "+" : ""}
+              {formatAmountCents(item.deltaCents)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PreviousMonthSection({
+  totalDeltaCents,
+  savingsRateDelta,
+  topDeltas,
+}: {
+  totalDeltaCents: number;
+  savingsRateDelta: number | null;
+  topDeltas: { id: string; name: string; deltaCents: number }[];
+}) {
+  return (
+    <div className="rounded-xl border border-border/50 bg-card p-4">
+      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Vs. mês anterior</p>
+      <div className="mt-2.5 flex items-center justify-between text-sm">
+        <span className="text-muted-foreground">Total planeado</span>
+        <span className={cn("font-medium tabular-nums", totalDeltaCents > 0 ? "text-warning" : totalDeltaCents < 0 ? "text-success" : "text-foreground")}>
+          {totalDeltaCents > 0 ? "+" : ""}
+          {formatAmountCents(totalDeltaCents)}
+        </span>
+      </div>
+      {savingsRateDelta !== null && (
+        <div className="mt-1 flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Taxa de poupança</span>
+          <span className={cn("font-medium tabular-nums", savingsRateDelta < 0 ? "text-warning" : savingsRateDelta > 0 ? "text-success" : "text-foreground")}>
+            {savingsRateDelta > 0 ? "+" : ""}
+            {savingsRateDelta} p.p.
+          </span>
+        </div>
+      )}
+      {topDeltas.length > 0 && (
+        <ul className="mt-2.5 flex flex-col gap-1 border-t border-border/50 pt-2.5">
+          {topDeltas.map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+              <span className="min-w-0 truncate">{item.name}</span>
+              <span className="shrink-0 tabular-nums">
+                {item.deltaCents > 0 ? "+" : ""}
+                {formatAmountCents(item.deltaCents)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function TimelineStrip({ months, currentParam }: { months: TimelineMonth[]; currentParam: string }) {
+  return (
+    <div className="flex items-stretch gap-2 overflow-x-auto">
+      {months.map((m) => {
+        const isViewed = m.param === currentParam;
+        return (
+          <Link
+            key={m.param}
+            href={`/planeamento?mes=${m.param}`}
+            className={cn(
+              "flex min-w-24 flex-1 flex-col items-center gap-0.5 rounded-lg border px-3 py-2 text-center transition-colors",
+              isViewed ? "border-primary/30 bg-primary/5" : "border-border/50 bg-card hover:bg-muted/50",
+            )}
+          >
+            <span className={cn("text-[11px] capitalize", isViewed ? "font-medium text-primary" : "text-muted-foreground")}>
+              {m.shortLabel}
+              {m.isCurrent && !isViewed ? " ·" : ""}
+            </span>
+            <span className="text-sm font-medium tabular-nums text-foreground">
+              {m.totalCents !== null ? formatAmountCents(m.totalCents) : "—"}
+            </span>
+          </Link>
+        );
+      })}
+    </div>
+  );
 }
 
 function CategoryCard({
