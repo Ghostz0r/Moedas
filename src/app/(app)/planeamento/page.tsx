@@ -45,7 +45,12 @@ export default async function PlaneamentoPage({
       .eq("type", "expense")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
-    supabase.from("categories").select("id").eq("household_id", current.householdId).eq("type", "income"),
+    supabase
+      .from("categories")
+      .select("id")
+      .eq("household_id", current.householdId)
+      .eq("type", "income")
+      .eq("name", "Salário"),
     budgetsService.listBudgetsForMonths({ supabase, householdId: current.householdId }, timelineMonthKeys),
     supabase
       .from("transactions")
@@ -71,11 +76,12 @@ export default async function PlaneamentoPage({
     referenceExpenseAverages[categoryId] = Math.round(total / REFERENCE_MONTHS);
   }
 
-  // Only transactions actually tagged under an "income" category count
-  // towards expected income — a plain "amount_cents > 0" sum also picks up
-  // uncategorized internal/peer transfers (the household deliberately
-  // leaves those uncategorized, see CLAUDE.md), which would otherwise
-  // inflate "Receita esperada" and, with it, "Por atribuir".
+  // Expected income is anchored to the "Salário" category specifically —
+  // not every income-type category — since that's the one recurring,
+  // predictable source worth planning against. A plain "amount_cents > 0"
+  // sum (or even every income-type category) also picks up uncategorized
+  // internal/peer transfers and one-off "Outros Rendimentos" entries, which
+  // would inflate "Receita esperada" and, with it, "Por atribuir".
   const incomeCategoryIds = new Set((incomeCategories ?? []).map((c) => c.id));
   const referenceIncomeTotal = (referenceTx ?? [])
     .filter((tx) => tx.amount_cents > 0 && tx.category_id !== null && incomeCategoryIds.has(tx.category_id))
