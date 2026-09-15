@@ -103,6 +103,40 @@ export async function inviteMember(
   });
 }
 
+// households has no client-side update policy (service-role only, by design —
+// same as household_members/household_invites), so this writes through the
+// admin client exactly like inviteMember/removeMember do, gated in code by
+// requireHousehold() at the call site rather than by RLS.
+export async function updateIncomeCategorySetting(
+  ctx: { householdId: string },
+  categoryId: string | null,
+): Promise<void> {
+  const admin = createAdminClient();
+
+  if (categoryId) {
+    const { data: category, error: categoryError } = await admin
+      .from("categories")
+      .select("id")
+      .eq("id", categoryId)
+      .eq("household_id", ctx.householdId)
+      .eq("type", "income")
+      .maybeSingle();
+
+    if (categoryError || !category) {
+      throw new ServiceError("Categoria inválida.", 400);
+    }
+  }
+
+  const { error } = await admin
+    .from("households")
+    .update({ income_category_id: categoryId })
+    .eq("id", ctx.householdId);
+
+  if (error) {
+    throw new ServiceError("Não foi possível guardar a definição.", 500);
+  }
+}
+
 export async function removeMember(
   ctx: { householdId: string; userId: string },
   targetUserId: string,

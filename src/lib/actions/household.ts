@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireHousehold } from "@/lib/household";
+import { requireHousehold, AUTO_INCOME_CATEGORY } from "@/lib/household";
 import * as householdService from "@/server/services/household";
 
 async function requireOwner() {
@@ -36,6 +36,21 @@ export async function removeMember(formData: FormData) {
   );
 
   revalidatePath("/definicoes/membros");
+}
+
+// Shared household preference, not a membership concern — any member can
+// change it (same convention as categories/budgets), no requireOwner() gate.
+export async function updateIncomeCategorySetting(formData: FormData) {
+  const current = await requireHousehold();
+
+  const raw = String(formData.get("categoryId") ?? "");
+  await householdService.updateIncomeCategorySetting(
+    { householdId: current.householdId },
+    raw === "" || raw === AUTO_INCOME_CATEGORY ? null : raw,
+  );
+
+  revalidatePath("/definicoes/receita-esperada");
+  revalidatePath("/planeamento");
 }
 
 export async function signOut() {

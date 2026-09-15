@@ -49,7 +49,7 @@ export default async function PlaneamentoPage({
 
   const [
     { data: categories },
-    { data: incomeCategories },
+    { data: fallbackIncomeCategories },
     budgetsForMonths,
     { data: referenceTx },
     { data: committedTx },
@@ -63,6 +63,9 @@ export default async function PlaneamentoPage({
       .eq("type", "expense")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
+    // Fallback only used when the household hasn't configured
+    // "Receita esperada" (see /definicoes/receita-esperada) — cheap enough
+    // to fetch unconditionally rather than branching the query list.
     supabase
       .from("categories")
       .select("id")
@@ -109,13 +112,17 @@ export default async function PlaneamentoPage({
     referenceExpenseAverages[categoryId] = Math.round(total / REFERENCE_MONTHS);
   }
 
-  // Expected income is anchored to the "Salário" category specifically —
-  // not every income-type category — since that's the one recurring,
-  // predictable source worth planning against. A plain "amount_cents > 0"
-  // sum (or even every income-type category) also picks up uncategorized
-  // internal/peer transfers and one-off "Outros Rendimentos" entries, which
-  // would inflate "Receita esperada" and, with it, "Por atribuir".
-  const incomeCategoryIds = new Set((incomeCategories ?? []).map((c) => c.id));
+  // Expected income is anchored to a single category — not every
+  // income-type category — since a plain "amount_cents > 0" sum (or every
+  // income-type category) also picks up uncategorized internal/peer
+  // transfers and one-off "Outros Rendimentos" entries, which would inflate
+  // "Receita esperada" and, with it, "Por atribuir". Which category is
+  // configurable per household (/definicoes/receita-esperada); unset falls
+  // back to whichever category is literally named "Salário", the original
+  // default.
+  const incomeCategoryIds = current.incomeCategoryId
+    ? new Set([current.incomeCategoryId])
+    : new Set((fallbackIncomeCategories ?? []).map((c) => c.id));
   const referenceIncomeTotal = (referenceTx ?? [])
     .filter((tx) => tx.amount_cents > 0 && tx.category_id !== null && incomeCategoryIds.has(tx.category_id))
     .reduce((sum, tx) => sum + tx.amount_cents, 0);

@@ -35,6 +35,7 @@ const SETTINGS_LINKS: NavLink[] = [
   { href: "/definicoes/membros", label: "Membros" },
   { href: "/definicoes/ligacoes-bancarias", label: "Bancos" },
   { href: "/definicoes/regras-categorias", label: "Regras de categorização" },
+  { href: "/definicoes/receita-esperada", label: "Receita esperada" },
 ];
 
 export default async function AppLayout({
