@@ -35,9 +35,19 @@ export default async function PlaneamentoPage({
   // Reference figures use the last REFERENCE_MONTHS *fully elapsed* months
   // (strictly before the current real month) — including a partial
   // in-progress month here would skew both averages low and mislead the
-  // planning tools (auto-distribute, "Média" quick-action).
+  // planning tools (auto-distribute, "Média" quick-action). This is
+  // expense-history only now — income isn't averaged, see below.
   const nowMonth = resolveMonth();
   const referenceStartMonth = resolveMonth(shiftMonthParam(undefined, -REFERENCE_MONTHS));
+
+  // Income window for "Receita esperada": salary is paid on the last
+  // business day of the *previous* month, so a browsed month's expected
+  // income is whatever landed in the single calendar month before it — not
+  // an average. Wide enough to cover a 12-month backward scan (see
+  // resolveExpectedIncome below) starting from the month before
+  // `previousMonth` (the deepest scan this page ever needs, for the
+  // previous-month comparison section).
+  const incomeLookbackMonth = resolveMonth(shiftMonthParam(month.prevParam, -12));
 
   // Timeline strip spans previous/current/next/+2 months — one extra query
   // widened to that whole window, reusing the same listBudgetsForMonths
@@ -52,6 +62,7 @@ export default async function PlaneamentoPage({
     { data: fallbackIncomeCategories },
     budgetsForMonths,
     { data: referenceTx },
+    { data: incomeTx },
     { data: committedTx },
     { data: previousExpenseTx },
     { data: recentTx },
@@ -79,6 +90,17 @@ export default async function PlaneamentoPage({
       .eq("household_id", current.householdId)
       .gte("date", referenceStartMonth.start)
       .lt("date", nowMonth.start),
+    // Income-only, wide window — grouped by calendar month below to find
+    // whichever month actually funds the browsed month (and previousMonth,
+    // for the comparison section). Not split-aware: income transactions
+    // aren't split across categories in this app.
+    supabase
+      .from("transactions")
+      .select("category_id, amount_cents, date")
+      .eq("household_id", current.householdId)
+      .gt("amount_cents", 0)
+      .gte("date", incomeLookbackMonth.start)
+      .lt("date", month.start),
     // "Comprometido" (Planear) / "Gasto" (Acompanhar) — actual spend so far
     // in the browsed month, per category, split-aware.
     supabase
@@ -123,10 +145,37 @@ export default async function PlaneamentoPage({
   const incomeCategoryIds = current.incomeCategoryId
     ? new Set([current.incomeCategoryId])
     : new Set((fallbackIncomeCategories ?? []).map((c) => c.id));
-  const referenceIncomeTotal = (referenceTx ?? [])
-    .filter((tx) => tx.amount_cents > 0 && tx.category_id !== null && incomeCategoryIds.has(tx.category_id))
-    .reduce((sum, tx) => sum + tx.amount_cents, 0);
-  const referenceIncomeAverage = Math.round(referenceIncomeTotal / REFERENCE_MONTHS);
+
+  // Salary lands on the last business day of the *previous* month — so a
+  // browsed month's expected income is whatever that category earned in
+  // the single calendar month before it, not a trailing average. Sums
+  // (doesn't pick "the latest one") so a month with both a regular payment
+  // and a 13th/14th-month bonus (common in Portugal, twice a year) counts
+  // both — that's genuinely more usable income that month.
+  const incomeTotalsByMonth = new Map<string, number>();
+  for (const tx of incomeTx ?? []) {
+    if (tx.category_id === null || !incomeCategoryIds.has(tx.category_id)) continue;
+    const key = tx.date.slice(0, 7);
+    incomeTotalsByMonth.set(key, (incomeTotalsByMonth.get(key) ?? 0) + tx.amount_cents);
+  }
+
+  // Walks backward one calendar month at a time from `startParam` (already
+  // the month immediately before whichever month we're resolving income
+  // for) until a month with a matching payment is found — handles both an
+  // in-progress/future funding month (nothing posted yet) and any gap in
+  // history by falling back to the most recent known income instead of 0.
+  function resolveExpectedIncome(startParam: string): number {
+    let cursor = startParam;
+    for (let i = 0; i < 12; i++) {
+      const total = incomeTotalsByMonth.get(cursor);
+      if (total) return total;
+      cursor = shiftMonthParam(cursor, -1);
+    }
+    return 0;
+  }
+
+  const expectedIncomeCents = resolveExpectedIncome(month.prevParam);
+  const previousExpectedIncomeCents = resolveExpectedIncome(previousMonth.prevParam);
 
   const committedTotals = spendByCategoryId(committedTx ?? []);
   const committedExpenseTotals: Record<string, number> = {};
@@ -231,7 +280,8 @@ export default async function PlaneamentoPage({
             categories: categories.map((c) => ({ id: c.id, name: c.name })),
             existingBudgets: budgetsForMonths,
             referenceExpenseAverages,
-            referenceIncomeAverage,
+            expectedIncomeCents,
+            previousExpectedIncomeCents,
             committedExpenseTotals,
             isCurrentMonth: month.isCurrent,
             timeline,

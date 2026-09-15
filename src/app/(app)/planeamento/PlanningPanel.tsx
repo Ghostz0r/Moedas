@@ -54,7 +54,8 @@ export type PlanningPanelProps = {
   categories: Category[];
   existingBudgets: ExistingBudget[];
   referenceExpenseAverages: Record<string, number>;
-  referenceIncomeAverage: number;
+  expectedIncomeCents: number;
+  previousExpectedIncomeCents: number;
   committedExpenseTotals: Record<string, number>;
   isCurrentMonth: boolean;
   timeline: TimelineMonth[];
@@ -66,7 +67,8 @@ export function PlanningPanel({
   categories,
   existingBudgets,
   referenceExpenseAverages,
-  referenceIncomeAverage,
+  expectedIncomeCents,
+  previousExpectedIncomeCents,
   committedExpenseTotals,
   isCurrentMonth,
   timeline,
@@ -113,9 +115,9 @@ export function PlanningPanel({
   }
 
   const totalPlannedCents = order.reduce((sum, id) => sum + getCents(id), 0);
-  const unallocatedCents = referenceIncomeAverage - totalPlannedCents;
-  const savingsRate = referenceIncomeAverage > 0 ? Math.round((unallocatedCents / referenceIncomeAverage) * 100) : null;
-  const allocationPercent = referenceIncomeAverage > 0 ? (totalPlannedCents / referenceIncomeAverage) * 100 : 0;
+  const unallocatedCents = expectedIncomeCents - totalPlannedCents;
+  const savingsRate = expectedIncomeCents > 0 ? Math.round((unallocatedCents / expectedIncomeCents) * 100) : null;
+  const allocationPercent = expectedIncomeCents > 0 ? (totalPlannedCents / expectedIncomeCents) * 100 : 0;
   const unplannedIds = order.filter((id) => getCents(id) === 0);
   const isDirty = Object.keys(edits).length > 0;
   const editCount = Object.keys(edits).length;
@@ -131,7 +133,7 @@ export function PlanningPanel({
         categoriesById,
         getCents,
         referenceExpenseAverages,
-        referenceIncomeAverage,
+        expectedIncomeCents,
         committedExpenseTotals,
         isCurrentMonth,
         totalPlannedCents,
@@ -147,7 +149,7 @@ export function PlanningPanel({
       edits,
       existingByCategory,
       referenceExpenseAverages,
-      referenceIncomeAverage,
+      expectedIncomeCents,
       committedExpenseTotals,
       isCurrentMonth,
       totalPlannedCents,
@@ -162,7 +164,9 @@ export function PlanningPanel({
   );
 
   const previousSavingsRate =
-    referenceIncomeAverage > 0 ? Math.round(((referenceIncomeAverage - previousTotalPlannedCents) / referenceIncomeAverage) * 100) : null;
+    previousExpectedIncomeCents > 0
+      ? Math.round(((previousExpectedIncomeCents - previousTotalPlannedCents) / previousExpectedIncomeCents) * 100)
+      : null;
   const savingsRateDelta = savingsRate !== null && previousSavingsRate !== null ? savingsRate - previousSavingsRate : null;
   const monthDeltas = useMemo(
     () => computeMonthDeltas({ order, categoriesById, getCents, previousByCategory }),
@@ -352,7 +356,7 @@ export function PlanningPanel({
         <div className="mt-6">
           <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
             <span>{formatAmountCents(totalPlannedCents)} planeado</span>
-            <span>Receita esperada {formatAmountCents(referenceIncomeAverage)}</span>
+            <span>Receita esperada {formatAmountCents(expectedIncomeCents)}</span>
           </div>
           <Progress
             value={Math.min(100, Math.max(0, allocationPercent))}
@@ -494,7 +498,7 @@ function computeInsights({
   categoriesById,
   getCents,
   referenceExpenseAverages,
-  referenceIncomeAverage,
+  expectedIncomeCents,
   committedExpenseTotals,
   isCurrentMonth,
   totalPlannedCents,
@@ -504,7 +508,7 @@ function computeInsights({
   categoriesById: Map<string, Category>;
   getCents: (id: string) => number;
   referenceExpenseAverages: Record<string, number>;
-  referenceIncomeAverage: number;
+  expectedIncomeCents: number;
   committedExpenseTotals: Record<string, number>;
   isCurrentMonth: boolean;
   totalPlannedCents: number;
@@ -567,8 +571,8 @@ function computeInsights({
     const cents = getCents(id);
     if (cents > 0 && (!largest || cents > largest.cents)) largest = { name: categoriesById.get(id)?.name ?? "", cents };
   }
-  if (largest && referenceIncomeAverage > 0) {
-    const pct = Math.round((largest.cents / referenceIncomeAverage) * 100);
+  if (largest && expectedIncomeCents > 0) {
+    const pct = Math.round((largest.cents / expectedIncomeCents) * 100);
     if (pct >= 10) {
       insights.push({ text: `${largest.name} representa ${pct}% da receita esperada.`, tone: "neutral" });
     }
@@ -576,8 +580,8 @@ function computeInsights({
 
   // Priority 5 (fallback): the overall picture, always available once
   // income is known.
-  if (referenceIncomeAverage > 0) {
-    const allocatedPct = Math.round((totalPlannedCents / referenceIncomeAverage) * 100);
+  if (expectedIncomeCents > 0) {
+    const allocatedPct = Math.round((totalPlannedCents / expectedIncomeCents) * 100);
     insights.push({ text: `Com o plano atual, está a reservar ${allocatedPct}% da receita para despesas.`, tone: "neutral" });
   }
 
