@@ -1,5 +1,5 @@
 // Shared "which month is the user browsing" resolver — used by any page
-// with a `?mes=YYYY-MM` navigator (Orçamentos, Dashboard).
+// with a `?mes=YYYY-MM` navigator (Planeamento, Dashboard).
 
 const PT_MONTHS_FULL = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",

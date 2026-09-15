@@ -8,35 +8,6 @@ import * as budgetsService from "@/server/services/budgets";
 // Thin FormData adapters — logic lives in src/server/services/budgets.ts,
 // shared with the /api/v1/budgets Route Handlers.
 
-export async function setBudget(formData: FormData) {
-  const current = await requireHousehold();
-  const supabase = await createClient();
-
-  await budgetsService.setBudget(
-    { supabase, householdId: current.householdId },
-    {
-      categoryId: String(formData.get("categoryId") ?? ""),
-      month: String(formData.get("month") ?? ""),
-      amount: String(formData.get("amount") ?? ""),
-      rollover: formData.get("rollover") === "on",
-    },
-  );
-
-  revalidatePath("/orcamentos");
-}
-
-export async function deleteBudget(formData: FormData) {
-  const current = await requireHousehold();
-  const supabase = await createClient();
-
-  await budgetsService.deleteBudget(
-    { supabase, householdId: current.householdId },
-    String(formData.get("budgetId") ?? ""),
-  );
-
-  revalidatePath("/orcamentos");
-}
-
 // Not a FormData adapter like the others — called directly from the
 // Planeamento grid's "Guardar" button with a typed array, not a form
 // submit (see useServerAction's generic form, which supports both shapes).
@@ -46,18 +17,24 @@ export async function saveBudgetPlan(entries: budgetsService.PlanEntry[]) {
 
   await budgetsService.saveBudgetPlan({ supabase, householdId: current.householdId }, entries);
 
-  revalidatePath("/orcamentos");
   revalidatePath("/planeamento");
 }
 
-export async function copyPreviousMonthBudgets(formData: FormData) {
+// Called from the Acompanhar tab's per-category rollover toggle — the
+// client builds the FormData explicitly ("true"/"false"), this isn't a
+// native checkbox form submission.
+export async function setBudgetRollover(formData: FormData) {
   const current = await requireHousehold();
   const supabase = await createClient();
 
-  await budgetsService.copyPreviousMonthBudgets(
+  await budgetsService.setBudgetRollover(
     { supabase, householdId: current.householdId },
-    String(formData.get("month") ?? ""),
+    {
+      categoryId: String(formData.get("categoryId") ?? ""),
+      month: String(formData.get("month") ?? ""),
+      rollover: formData.get("rollover") === "true",
+    },
   );
 
-  revalidatePath("/orcamentos");
+  revalidatePath("/planeamento");
 }

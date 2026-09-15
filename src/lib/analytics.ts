@@ -161,6 +161,19 @@ export function categoryTotals(transactions: Tx[], topN = 8): CategoryTotal[] {
   return [...head, { label: "Outras", value: tailSum }];
 }
 
+// Same sort-desc + fold-past-topN-into-"Outras" shape as categoryTotals(),
+// but for callers that already have pre-aggregated { label, value } pairs
+// (e.g. Planeamento's planned/spent-by-category maps) instead of raw
+// transactions — those aren't split-aware in the same way categoryTotals()
+// assumes, so they shouldn't route through it.
+export function foldCategoryTotals(items: CategoryTotal[], topN = 8): CategoryTotal[] {
+  const sorted = [...items].sort((a, b) => b.value - a.value);
+  if (sorted.length <= topN) return sorted;
+  const head = sorted.slice(0, topN);
+  const tailSum = sorted.slice(topN).reduce((sum, row) => sum + row.value, 0);
+  return [...head, { label: "Outras", value: tailSum }];
+}
+
 export type CategoryTrendMonth = { key: string; label: string; values: Record<string, number> };
 export type CategoryTrend = { categories: string[]; months: CategoryTrendMonth[] };
 

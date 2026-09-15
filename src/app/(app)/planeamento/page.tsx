@@ -3,9 +3,15 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/lib/household";
 import { resolveMonth, shiftMonthParam } from "@/lib/month";
-import { spendByCategoryId } from "@/lib/analytics";
+import {
+  spendByCategoryId,
+  detectRecurring,
+  forecastMonthEndCents,
+  lastNMonthKeys,
+  type RecurringTx,
+} from "@/lib/analytics";
 import * as budgetsService from "@/server/services/budgets";
-import { PlanningPanel } from "./PlanningPanel";
+import { PlaneamentoTabs } from "./PlaneamentoTabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -14,15 +20,17 @@ const REFERENCE_MONTHS = 3;
 export default async function PlaneamentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string }>;
+  searchParams: Promise<{ mes?: string; vista?: string }>;
 }) {
-  const { mes } = await searchParams;
+  const { mes, vista } = await searchParams;
   const current = await requireHousehold();
   const supabase = await createClient();
   const month = resolveMonth(mes);
   const previousMonth = resolveMonth(month.prevParam);
   const nextMonth = resolveMonth(month.nextParam);
   const next2Month = resolveMonth(nextMonth.nextParam);
+
+  const initialTab = vista === "planear" || vista === "acompanhar" ? vista : month.isCurrent ? "acompanhar" : "planear";
 
   // Reference figures use the last REFERENCE_MONTHS *fully elapsed* months
   // (strictly before the current real month) — including a partial
@@ -33,11 +41,21 @@ export default async function PlaneamentoPage({
 
   // Timeline strip spans previous/current/next/+2 months — one extra query
   // widened to that whole window, reusing the same listBudgetsForMonths
-  // helper (already accepts an arbitrary month-key array).
+  // helper (already accepts an arbitrary month-key array). It also already
+  // covers everything the Acompanhar tab needs for rollover carry (the
+  // previous month's planned amounts), so no separate query for that.
   const timelineMonths = [previousMonth, month, nextMonth, next2Month];
   const timelineMonthKeys = timelineMonths.map((m) => m.key);
 
-  const [{ data: categories }, { data: incomeCategories }, budgetsForMonths, { data: referenceTx }, { data: committedTx }] = await Promise.all([
+  const [
+    { data: categories },
+    { data: incomeCategories },
+    budgetsForMonths,
+    { data: referenceTx },
+    { data: committedTx },
+    { data: previousExpenseTx },
+    { data: recentTx },
+  ] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, sort_order")
@@ -58,8 +76,8 @@ export default async function PlaneamentoPage({
       .eq("household_id", current.householdId)
       .gte("date", referenceStartMonth.start)
       .lt("date", nowMonth.start),
-    // "Comprometido" — actual spend so far in the browsed month, per
-    // category (same split-aware aggregation Orçamentos already uses).
+    // "Comprometido" (Planear) / "Gasto" (Acompanhar) — actual spend so far
+    // in the browsed month, per category, split-aware.
     supabase
       .from("transactions")
       .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
@@ -67,6 +85,21 @@ export default async function PlaneamentoPage({
       .lt("amount_cents", 0)
       .gte("date", month.start)
       .lt("date", month.end),
+    // Previous month's spend, for rollover-carry math (unspent budget that
+    // carries forward) — same shape as the committed-tx query above.
+    supabase
+      .from("transactions")
+      .select("category_id, amount_cents, transaction_splits(category_id, amount_cents)")
+      .eq("household_id", current.householdId)
+      .lt("amount_cents", 0)
+      .gte("date", previousMonth.start)
+      .lt("date", month.start),
+    // Recurring-expense detection (Acompanhar), last 6 months.
+    supabase
+      .from("transactions")
+      .select("date, amount_cents, description, categories(name)")
+      .eq("household_id", current.householdId)
+      .gte("date", lastNMonthKeys(6)[0] + "-01"),
   ]);
 
   const expenseRows = (referenceTx ?? []).filter((tx) => tx.amount_cents < 0);
@@ -104,6 +137,50 @@ export default async function PlaneamentoPage({
     };
   });
 
+  // --- Acompanhar tab ---------------------------------------------------
+  const categoryNamesById = new Map((categories ?? []).map((c) => [c.id, c.name]));
+  const previousBudgetByCategory = new Map(
+    budgetsForMonths.filter((b) => b.month === previousMonth.key).map((b) => [b.categoryId, b.amountCents]),
+  );
+  const previousSpentByCategory = spendByCategoryId(previousExpenseTx ?? []);
+
+  // Rollover carries only positive leftover (underspend) forward — not a
+  // deficit, to avoid one bad month silently eating into every category.
+  function rolloverCarry(categoryId: string): number {
+    const plannedLastMonth = previousBudgetByCategory.get(categoryId) ?? 0;
+    const spentLastMonth = previousSpentByCategory.get(categoryId) ?? 0;
+    return Math.max(0, plannedLastMonth - spentLastMonth);
+  }
+
+  const now = new Date();
+  const daysElapsedInMonth = month.isCurrent ? now.getDate() : 0;
+  const daysInMonth = new Date(month.year, month.monthIndex + 1, 0).getDate();
+
+  const trackingRows = budgetsForMonths
+    .filter((b) => b.month === month.key)
+    .map((b) => {
+      const spentCents = committedExpenseTotals[b.categoryId] ?? 0;
+      const carryCents = b.rollover ? rolloverCarry(b.categoryId) : 0;
+      const forecastCents = month.isCurrent ? forecastMonthEndCents(spentCents, daysElapsedInMonth, daysInMonth) : null;
+      return {
+        categoryId: b.categoryId,
+        categoryName: categoryNamesById.get(b.categoryId) ?? "—",
+        amountPlannedCents: b.amountCents,
+        rollover: b.rollover,
+        spentCents,
+        carryCents,
+        forecastCents,
+      };
+    });
+
+  const recurringTx: RecurringTx[] = (recentTx ?? []).map((tx) => ({
+    date: tx.date,
+    amount_cents: tx.amount_cents,
+    description: tx.description,
+    categoryName: (tx.categories as unknown as { name: string } | null)?.name ?? null,
+  }));
+  const recurring = detectRecurring(recurringTx, lastNMonthKeys(6));
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
@@ -139,16 +216,25 @@ export default async function PlaneamentoPage({
       </div>
 
       {categories?.length ? (
-        <PlanningPanel
-          month={month.key}
-          previousMonth={previousMonth.key}
-          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-          existingBudgets={budgetsForMonths}
-          referenceExpenseAverages={referenceExpenseAverages}
-          referenceIncomeAverage={referenceIncomeAverage}
-          committedExpenseTotals={committedExpenseTotals}
-          isCurrentMonth={month.isCurrent}
-          timeline={timeline}
+        <PlaneamentoTabs
+          initialTab={initialTab}
+          planningProps={{
+            month: month.key,
+            previousMonth: previousMonth.key,
+            categories: categories.map((c) => ({ id: c.id, name: c.name })),
+            existingBudgets: budgetsForMonths,
+            referenceExpenseAverages,
+            referenceIncomeAverage,
+            committedExpenseTotals,
+            isCurrentMonth: month.isCurrent,
+            timeline,
+          }}
+          trackingProps={{
+            month: month.key,
+            isCurrentMonth: month.isCurrent,
+            rows: trackingRows,
+            recurring,
+          }}
         />
       ) : (
         <p className="text-sm text-muted-foreground">

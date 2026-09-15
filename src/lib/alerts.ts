@@ -19,8 +19,8 @@ function currentMonthRange() {
 
 // Computed fresh on every navigation (no persisted "seen" state) — a
 // lightweight glanceable indicator, not a source of truth. Budget spend here
-// ignores transaction splits/rollover for simplicity; the Orçamentos page is
-// the authoritative view for those.
+// ignores transaction splits/rollover for simplicity; Planeamento's
+// Acompanhar tab is the authoritative view for those.
 export async function getAlerts(supabase: SupabaseServerClient, householdId: string): Promise<Alert[]> {
   const { start, end } = currentMonthRange();
   const alerts: Alert[] = [];
@@ -68,14 +68,14 @@ export async function getAlerts(supabase: SupabaseServerClient, householdId: str
         id: `budget-${budget.category_id}`,
         severity: "critical",
         message: `Orçamento de ${name} excedido este mês.`,
-        href: "/orcamentos",
+        href: "/planeamento?vista=acompanhar",
       });
     } else if (ratio >= 0.9) {
       alerts.push({
         id: `budget-${budget.category_id}`,
         severity: "warning",
         message: `Orçamento de ${name} a ${Math.round(ratio * 100)}%.`,
-        href: "/orcamentos",
+        href: "/planeamento?vista=acompanhar",
       });
     }
   }

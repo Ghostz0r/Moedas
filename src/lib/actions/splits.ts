@@ -17,7 +17,7 @@ export async function setTransactionSplits(transactionId: string, splits: SplitI
 
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
-  revalidatePath("/orcamentos");
+  revalidatePath("/planeamento");
 }
 
 export async function clearTransactionSplits(formData: FormData) {
@@ -31,5 +31,5 @@ export async function clearTransactionSplits(formData: FormData) {
 
   revalidatePath("/transacoes");
   revalidatePath("/dashboard");
-  revalidatePath("/orcamentos");
+  revalidatePath("/planeamento");
 }

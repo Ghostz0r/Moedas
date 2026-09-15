@@ -19,12 +19,14 @@ import { reorderCategories } from "@/lib/actions/categories";
 import { useServerAction } from "@/lib/useServerAction";
 import { formatAmountCents, parseAmountToCents } from "@/lib/format";
 import { shiftMonthParam } from "@/lib/month";
+import { foldCategoryTotals } from "@/lib/analytics";
 import { CategoryIcon } from "@/lib/categoryIcons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { ToolsMenu } from "./ToolsMenu";
+import { DistributionBar } from "../dashboard/charts";
 
 type Category = { id: string; name: string };
 type ExistingBudget = { categoryId: string; month: string; amountCents: number };
@@ -46,6 +48,18 @@ function toCents(raw: string): number {
   }
 }
 
+export type PlanningPanelProps = {
+  month: string;
+  previousMonth: string;
+  categories: Category[];
+  existingBudgets: ExistingBudget[];
+  referenceExpenseAverages: Record<string, number>;
+  referenceIncomeAverage: number;
+  committedExpenseTotals: Record<string, number>;
+  isCurrentMonth: boolean;
+  timeline: TimelineMonth[];
+};
+
 export function PlanningPanel({
   month,
   previousMonth,
@@ -56,17 +70,7 @@ export function PlanningPanel({
   committedExpenseTotals,
   isCurrentMonth,
   timeline,
-}: {
-  month: string;
-  previousMonth: string;
-  categories: Category[];
-  existingBudgets: ExistingBudget[];
-  referenceExpenseAverages: Record<string, number>;
-  referenceIncomeAverage: number;
-  committedExpenseTotals: Record<string, number>;
-  isCurrentMonth: boolean;
-  timeline: TimelineMonth[];
-}) {
+}: PlanningPanelProps) {
   const router = useRouter();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [order, setOrder] = useState<string[]>(categories.map((c) => c.id));
@@ -164,6 +168,17 @@ export function PlanningPanel({
     () => computeMonthDeltas({ order, categoriesById, getCents, previousByCategory }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [order, categoriesById, edits, existingByCategory, previousByCategory],
+  );
+
+  const distribution = useMemo(
+    () =>
+      foldCategoryTotals(
+        order
+          .map((id) => ({ label: categoriesById.get(id)?.name ?? "—", value: getCents(id) }))
+          .filter((d) => d.value > 0),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [order, categoriesById, edits, existingByCategory],
   );
 
   function handleQuickAverage(categoryId: string) {
@@ -355,6 +370,13 @@ export function PlanningPanel({
           <span>Comprometido {formatAmountCents(totalCommittedCents)}</span>
           {totalPlannedCents > 0 && <span>{Math.round((totalCommittedCents / totalPlannedCents) * 100)}% do planeado</span>}
         </div>
+
+        {distribution.length > 0 && (
+          <div className="mt-5 border-t border-border/50 pt-4">
+            <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Para onde vai o planeado</p>
+            <DistributionBar data={distribution} />
+          </div>
+        )}
       </section>
 
       {insights.length > 0 && (

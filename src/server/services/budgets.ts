@@ -13,10 +13,10 @@ export type BudgetStatus = {
   spentCents: number;
 };
 
-// Read-only for Phase 1 — mirrors orcamentos/page.tsx's core "planned vs
-// spent" comparison (split-aware via the same spendByCategoryId() helper),
-// deliberately without its rollover-carry/forecast/recent-transactions
-// extras. Budget writes and the richer web view stay web-only until Phase 2.
+// Used by the mobile app's /api/v1/budgets — mirrors Planeamento's
+// Acompanhar tab's core "planned vs spent" comparison (split-aware via the
+// same spendByCategoryId() helper), deliberately without its
+// rollover-carry/forecast/recent-transactions extras.
 export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string): Promise<BudgetStatus[]> {
   const month = resolveMonth(monthParam);
 
@@ -105,12 +105,12 @@ export async function deleteBudget(ctx: ServiceContext, budgetId: string) {
 export async function listBudgetsForMonths(
   ctx: ServiceContext,
   monthKeys: string[],
-): Promise<{ categoryId: string; month: string; amountCents: number }[]> {
+): Promise<{ categoryId: string; month: string; amountCents: number; rollover: boolean }[]> {
   if (monthKeys.length === 0) return [];
 
   const { data, error } = await ctx.supabase
     .from("budgets")
-    .select("category_id, month, amount_planned_cents")
+    .select("category_id, month, amount_planned_cents, rollover")
     .eq("household_id", ctx.householdId)
     .in("month", monthKeys);
 
@@ -122,6 +122,7 @@ export async function listBudgetsForMonths(
     categoryId: b.category_id,
     month: b.month,
     amountCents: b.amount_planned_cents,
+    rollover: b.rollover,
   }));
 }
 
@@ -133,7 +134,7 @@ export type PlanEntry = { categoryId: string; month: string; amount: string };
 // category+month, if one exists). A blank/garbage cell never fails the
 // whole save; it's simply cleared rather than kept as a stale value.
 export async function saveBudgetPlan(ctx: ServiceContext, entries: PlanEntry[]) {
-  const toUpsert: { household_id: string; category_id: string; month: string; amount_planned_cents: number; rollover: boolean }[] = [];
+  const toUpsert: { household_id: string; category_id: string; month: string; amount_planned_cents: number }[] = [];
   const toClear: { categoryId: string; month: string }[] = [];
 
   for (const entry of entries) {
@@ -150,12 +151,15 @@ export async function saveBudgetPlan(ctx: ServiceContext, entries: PlanEntry[]) 
     }
 
     if (amountCents > 0) {
+      // Deliberately omits `rollover` — Postgres applies the column default
+      // (false) on insert and leaves an existing row's flag untouched on
+      // update, so toggling rollover via setBudgetRollover() survives a
+      // later save from this grid instead of being silently reset.
       toUpsert.push({
         household_id: ctx.householdId,
         category_id: entry.categoryId,
         month: entry.month,
         amount_planned_cents: amountCents,
-        rollover: false,
       });
     } else {
       toClear.push({ categoryId: entry.categoryId, month: entry.month });
@@ -188,29 +192,21 @@ export async function saveBudgetPlan(ctx: ServiceContext, entries: PlanEntry[]) 
   }
 }
 
-export async function copyPreviousMonthBudgets(ctx: ServiceContext, month: string) {
-  if (!month) {
-    throw new ServiceError("Mês em falta.", 400);
-  }
-
-  const [year, m] = month.split("-").map(Number);
-  const prevDate = new Date(year, m - 2, 1);
-  const previousMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}-01`;
-
-  const { data: previousBudgets } = await ctx.supabase
+// Toggles rollover for a category that already has a budget row this
+// month — a no-op if it doesn't, which is fine since the Acompanhar tab
+// only ever renders categories with an existing row.
+export async function setBudgetRollover(
+  ctx: ServiceContext,
+  input: { categoryId: string; month: string; rollover: boolean },
+) {
+  const { error } = await ctx.supabase
     .from("budgets")
-    .select("category_id, amount_planned_cents, rollover")
+    .update({ rollover: input.rollover })
     .eq("household_id", ctx.householdId)
-    .eq("month", previousMonth);
+    .eq("category_id", input.categoryId)
+    .eq("month", input.month);
 
-  if (previousBudgets?.length) {
-    const rows = previousBudgets.map((b) => ({
-      household_id: ctx.householdId,
-      category_id: b.category_id,
-      month,
-      amount_planned_cents: b.amount_planned_cents,
-      rollover: b.rollover,
-    }));
-    await ctx.supabase.from("budgets").upsert(rows, { onConflict: "household_id,category_id,month" });
+  if (error) {
+    throw new ServiceError("Não foi possível atualizar o transporte de saldo.", 500);
   }
 }

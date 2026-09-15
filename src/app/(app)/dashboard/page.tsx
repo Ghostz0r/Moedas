@@ -383,7 +383,7 @@ export default async function DashboardPage({
           <div>
             <div className="mb-3 flex items-baseline justify-between">
               <h3 className="m-0">Despesas por categoria</h3>
-              <Link href="/orcamentos" className="text-sm">
+              <Link href="/planeamento?vista=acompanhar" className="text-sm">
                 Ver orçamentos →
               </Link>
             </div>
@@ -445,7 +445,7 @@ export default async function DashboardPage({
                 ) : (
                   <p className="p-4 text-sm text-muted-foreground">
                     Ainda não definiu orçamentos este mês.{" "}
-                    <Link href="/orcamentos" className="underline">
+                    <Link href="/planeamento?vista=planear" className="underline">
                       Definir agora →
                     </Link>
                   </p>
