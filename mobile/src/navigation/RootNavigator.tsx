@@ -31,9 +31,9 @@ function GlobalFAB() {
     },
     {
       key: "budget",
-      label: "Orçamento",
+      label: "Planeamento",
       icon: "pie-chart",
-      onPress: () => navigationRef.navigate("Mais", { screen: "Orcamentos" }),
+      onPress: () => navigationRef.navigate("Mais", { screen: "Planeamento" }),
     },
     {
       key: "goal",

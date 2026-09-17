@@ -131,7 +131,7 @@ export function PainelScreen() {
               label="Adicionar"
               onPress={() => navigation.navigate("Transações", { screen: "TransacoesList", params: { openCreate: true } })}
             />
-            <QuickAction icon="pie-chart" label="Orçamentos" onPress={() => navigation.navigate("Mais", { screen: "Orcamentos" })} />
+            <QuickAction icon="pie-chart" label="Planeamento" onPress={() => navigation.navigate("Mais", { screen: "Planeamento" })} />
             <QuickAction icon="wallet" label="Contas" onPress={() => navigation.navigate("Contas")} />
           </View>
 

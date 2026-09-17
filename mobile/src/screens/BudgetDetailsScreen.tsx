@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, useRoute, type RouteProp } from "@react-navigation/native";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { apiFetch } from "../lib/apiClient";
 import { formatAmountCents, formatDate } from "../lib/format";
 import type { BudgetStatus, Transaction, TransactionsPage } from "../api/types";
@@ -44,10 +44,11 @@ export function BudgetDetailsScreen() {
   const route = useRoute<RouteProp<MaisStackParamList, "BudgetDetails">>();
   const { categoryId, categoryName } = route.params;
 
-  const [history, setHistory] = useState<{ key: string; label: string; budgetCents: number; spentCents: number }[] | null>(null);
+  const [history, setHistory] = useState<{ key: string; label: string; budgetCents: number; spentCents: number; rollover: boolean }[] | null>(null);
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isTogglingRollover, setIsTogglingRollover] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -56,7 +57,13 @@ export function BudgetDetailsScreen() {
       const budgetsByMonth = await Promise.all(months.map((m) => apiFetch<BudgetStatus[]>(`/api/v1/budgets?month=${m.key}`)));
       const historyRows = months.map((m, i) => {
         const match = budgetsByMonth[i].find((b) => b.categoryId === categoryId);
-        return { key: m.key, label: m.label, budgetCents: match?.budgetCents ?? 0, spentCents: match?.spentCents ?? 0 };
+        return {
+          key: m.key,
+          label: m.label,
+          budgetCents: match?.budgetCents ?? 0,
+          spentCents: match?.spentCents ?? 0,
+          rollover: match?.rollover ?? false,
+        };
       });
       setHistory(historyRows);
 
@@ -97,6 +104,21 @@ export function BudgetDetailsScreen() {
   const remainingDays = daysInMonth - dayOfMonth;
   const forecastCents = dayOfMonth > 0 ? (current.spentCents / dayOfMonth) * daysInMonth : current.spentCents;
 
+  async function handleRolloverChange(value: boolean) {
+    setIsTogglingRollover(true);
+    try {
+      await apiFetch("/api/v1/budgets/rollover", {
+        method: "PATCH",
+        body: JSON.stringify({ categoryId, month: `${current.key}-01`, rollover: value }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ocorreu um erro.");
+    } finally {
+      setIsTogglingRollover(false);
+      load();
+    }
+  }
+
   const pastMonths = history.slice(0, -1).filter((m) => m.spentCents > 0 || m.budgetCents > 0);
   const averageSpentCents = pastMonths.length > 0 ? pastMonths.reduce((sum, m) => sum + m.spentCents, 0) / pastMonths.length : current.spentCents;
 
@@ -124,6 +146,17 @@ export function BudgetDetailsScreen() {
                 styles.progressFill,
                 { width: `${Math.min(1, ratio) * 100}%`, backgroundColor: ratio >= 1 ? colors.destructive : ratio >= 0.8 ? colors.warning : colors.primary },
               ]}
+            />
+          </View>
+        )}
+        {current.budgetCents > 0 && (
+          <View style={styles.rolloverRow}>
+            <Text style={styles.rolloverLabel}>Transportar saldo não gasto para o mês seguinte</Text>
+            <Switch
+              value={current.rollover}
+              onValueChange={handleRolloverChange}
+              disabled={isTogglingRollover}
+              trackColor={{ true: colors.primary, false: colors.muted }}
             />
           </View>
         )}
@@ -251,6 +284,8 @@ function makeStyles(colors: ThemeColors) {
     progressTrack: { height: 8, borderRadius: radius.sm, backgroundColor: colors.muted, overflow: "hidden", marginBottom: spacing.md },
     progressFill: { height: "100%", borderRadius: radius.sm },
     editButton: { alignSelf: "flex-start" },
+    rolloverRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md, marginBottom: spacing.md },
+    rolloverLabel: { flex: 1, fontFamily: fontFamily.regular, fontSize: 12, color: colors.mutedForeground },
     statsRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.xl },
     statTile: { flex: 1, backgroundColor: colors.muted, borderRadius: radius.lg, padding: spacing.md },
     statLabel: { fontFamily: fontFamily.regular, fontSize: 11, color: colors.mutedForeground, marginBottom: spacing.xs },

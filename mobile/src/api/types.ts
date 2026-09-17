@@ -8,6 +8,7 @@
 export type Me = {
   householdId: string;
   householdName: string;
+  incomeCategoryId: string | null;
   role: "owner" | "member";
   userId: string;
   email: string;
@@ -125,6 +126,56 @@ export type BudgetStatus = {
   categoryName: string;
   budgetCents: number;
   spentCents: number;
+  rollover: boolean;
+};
+
+// Mirrors src/server/services/planning.ts's PlanningData — the single
+// bundle powering both the "Acompanhar" and "Planear" tabs, from GET
+// /api/v1/planning?month=YYYY-MM. Kept in exact field-for-field sync with
+// that service's return type (hand-duplicated, per this file's own header
+// note on why there's no shared workspace package).
+export type PlanningExistingBudget = { categoryId: string; month: string; amountCents: number; rollover: boolean };
+
+export type PlanningTimelineMonth = {
+  param: string;
+  shortLabel: string;
+  isCurrent: boolean;
+  totalCents: number | null;
+};
+
+export type PlanningTrackingRow = {
+  categoryId: string;
+  categoryName: string;
+  amountPlannedCents: number;
+  rollover: boolean;
+  spentCents: number;
+  carryCents: number;
+  forecastCents: number | null;
+};
+
+export type RecurringCandidate = {
+  key: string;
+  description: string;
+  categoryName: string | null;
+  averageAmountCents: number;
+  lastAmountCents: number;
+  occurrences: number;
+  lastDate: string;
+};
+
+export type PlanningData = {
+  month: string;
+  previousMonth: string;
+  isCurrentMonth: boolean;
+  categories: { id: string; name: string }[];
+  existingBudgets: PlanningExistingBudget[];
+  referenceExpenseAverages: Record<string, number>;
+  expectedIncomeCents: number;
+  previousExpectedIncomeCents: number;
+  committedExpenseTotals: Record<string, number>;
+  timeline: PlanningTimelineMonth[];
+  tracking: PlanningTrackingRow[];
+  recurring: RecurringCandidate[];
 };
 
 export type Goal = {

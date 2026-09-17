@@ -10,11 +10,12 @@ import { Card } from "../components/ui/Card";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 const ITEMS: { label: string; screen: Exclude<keyof MaisStackParamList, "MaisMenu" | "BudgetDetails">; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { label: "Orçamentos", screen: "Orcamentos", icon: "pie-chart-outline" },
+  { label: "Planeamento", screen: "Planeamento", icon: "pie-chart-outline" },
   { label: "Objetivos", screen: "Objetivos", icon: "flag-outline" },
   { label: "Dívidas", screen: "Dividas", icon: "people-outline" },
   { label: "Regras de categorização", screen: "RegrasCategorias", icon: "funnel-outline" },
   { label: "Membros", screen: "Membros", icon: "person-add-outline" },
+  { label: "Receita esperada", screen: "ReceitaEsperada", icon: "cash-outline" },
 ];
 
 export function MaisScreen() {

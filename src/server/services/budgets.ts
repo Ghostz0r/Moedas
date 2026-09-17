@@ -11,6 +11,7 @@ export type BudgetStatus = {
   categoryName: string;
   budgetCents: number;
   spentCents: number;
+  rollover: boolean;
 };
 
 // Used by the mobile app's /api/v1/budgets — mirrors Planeamento's
@@ -23,7 +24,7 @@ export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string)
   const [{ data: budgets, error: budgetsError }, { data: monthExpenses, error: txError }] = await Promise.all([
     ctx.supabase
       .from("budgets")
-      .select("id, category_id, amount_planned_cents, categories(name)")
+      .select("id, category_id, amount_planned_cents, rollover, categories(name)")
       .eq("household_id", ctx.householdId)
       .eq("month", month.key),
     ctx.supabase
@@ -50,6 +51,7 @@ export async function listBudgetStatus(ctx: ServiceContext, monthParam?: string)
       categoryName: categoryName ?? "",
       budgetCents: b.amount_planned_cents,
       spentCents: spentByCategory.get(b.category_id) ?? 0,
+      rollover: b.rollover,
     };
   });
 }
