@@ -6,6 +6,7 @@ export type ApiHousehold = {
   supabase: SupabaseClient;
   householdId: string;
   householdName: string;
+  incomeCategoryId: string | null;
   role: "owner" | "member";
   userId: string;
   userEmail: string;
@@ -51,7 +52,7 @@ export async function requireHouseholdFromRequest(
 
   const { data: membership } = await supabase
     .from("household_members")
-    .select("household_id, role, households(name)")
+    .select("household_id, role, households(name, income_category_id)")
     .eq("user_id", user.id)
     .single();
 
@@ -59,7 +60,7 @@ export async function requireHouseholdFromRequest(
     return { ok: false, status: 403, message: "Conta sem agregado associado." };
   }
 
-  const households = membership.households as unknown as { name: string } | null;
+  const households = membership.households as unknown as { name: string; income_category_id: string | null } | null;
 
   return {
     ok: true,
@@ -67,6 +68,7 @@ export async function requireHouseholdFromRequest(
       supabase,
       householdId: membership.household_id,
       householdName: households?.name ?? "",
+      incomeCategoryId: households?.income_category_id ?? null,
       role: membership.role as "owner" | "member",
       userId: user.id,
       userEmail: user.email ?? "",
